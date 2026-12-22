@@ -1,0 +1,117 @@
+# CPAK2040 v0.2 — Development phases
+
+[Specification](README.md) · [40-bank baseline results](../test-results.md)
+
+**Status: documentation only.** All v0.2 implementation and test phases are
+**NOT RUN**. Use the existing standalone firmware and Pack Manager as the
+regression baseline. Keep their build artifacts separate from v0.2 builds.
+No device operation, release or push is part of this documentation step.
+
+## 1. Geometry and layout model — host only
+
+Build a hardware-independent mapper with five folders, nine units each and
+eight configurable units per folder. Keep 32 KiB as the only enabled device
+capacity while testing larger layouts in the model.
+
+**Exit checks**
+
+- Enumerate all 45 physical offsets. Verify alignment, unique ownership,
+  first and last bytes, folder boundaries and rejected out-of-range inputs.
+- Enumerate all 256 possible masks for a folder. Exactly 81 should be valid
+  for spans of 1–3 units and 108 for spans of 1–4. Verify both directions
+  of every mapping, including the last internal bank of each pack.
+- Reject missing first starts, unsupported spans, interior selections and
+  writes across P09 or into the next folder. Verify all five P09s are fixed.
+- Review the proposed flash map before integrating it. Test ELF and UF2
+  rejection at the first reserved sector, including page padding.
+
+## 2. Navigation and persistent configuration — host first
+
+Dispatch completed gestures through the mapper. Separate layout records
+from selection persistence. Design explicit first provisioning and recovery
+for a device with no trusted layout. No migration utility is required.
+
+| Starting state | Gesture or event | Expected result |
+|---|---|---|
+| Default F02/P08 | Single, then separate single | F02/P09, then F02/P01 |
+| F03 with 3+3+2, P03 | Single | F03/P09, nine fast pulses |
+| F05/P09 | Double | F01/P01, one slow pulse |
+| F01/P09 | Triple | F05/P01, five slow pulses |
+| F04/P02 | Four short | F04/P09 once, no earlier navigation |
+| F04/P09 | Four short | Proposed repeat identification, no flash write |
+| Any | Five or more short, mixed, or three long | No selection, USB entry or confirmation |
+| Dirty F02/P03 | Four short, more writes | Stay busy on P03 until safely committed, then P09 |
+| Valid layout, bad selection | Restart | F01/P01 without touching pack data |
+| No trustworthy layout | Restart | Block normal writes and offer explicit recovery |
+
+Repeat with bounce, timing boundaries, rollover, held subsequent presses,
+queue overflow, interrupted layout programming, stale generations and
+rapid feedback replacement. Verify both long-press commands remain distinct.
+
+## 3. Standalone 45-pack firmware and Windows utility
+
+Generate a new, clearly named standalone build with core 1 parked. Start
+with 45 standard images. Update device recognition, file enumeration,
+serial-to-target validation, backup manifests and restore size checks
+together. Prevent a 40-bank tool from guessing v0.2 ownership.
+
+**Exit checks**
+
+- At 512 bytes per sector and four sectors per cluster, the MPKs alone
+  require 2,880 data sectors and 720 clusters. A single FAT12 copy needs
+  three sectors. The label plus 45 files need at least three root sectors.
+  Include any on-volume manifest in the final capacity calculation.
+- Independently parse FAT12, verify every chain and hash, and test all
+  restore destinations against distinct patterns. Cover malformed, partial,
+  repeated and reordered writes, Windows directory traffic, eject and reset.
+- Measure the ELF, UF2, map and SRAM. Audit BOOTSEL and flash paths again.
+  After separate approval, test the standalone Pico with disposable images.
+  Back up all 45, restore P09 and edge slots, power cycle when idle, then
+  verify every file. Record any Windows disk errors alongside readback.
+
+## 4. Offline save management and planning
+
+Can proceed while the PCBs are pending. Use known-good formatted images
+and deliberately damaged copies. Parse directories, allocation chains,
+backup tables and note identifiers. Preserve original files.
+
+**Exit checks:** round-trip individual notes byte for byte. Reject unsafe
+chains and duplicate identities. Test page and note limits independently.
+Prove consolidation proposals respect P09, folder boundaries, locked
+packs, compatibility and headroom. Preview unplaceable saves explicitly.
+No live layout changes are required for this phase.
+
+## 5. Standard N64 bus and save integrity — assembled board required
+
+Measure the original GPIO loop and address/control signals before enabling
+a replacement. Confirm connector pin 19 to GPIO26 continuity and observe
+A15, /OE and /WE during real accesses. Keep the existing PCB and clock.
+Define a bounded handoff, snapshot ownership and memory ordering. Audit
+GPIO25, interrupts and both cores during BOOTSEL and flash operations.
+
+**Exit checks:** demonstrate stock 32 KiB timing and gameplay first. Inject
+writes during staging, snapshot and commit. Verify that no navigation,
+including four clicks, loses or redirects data. Validate reboot retention,
+safe reselection and all-bank readback with USB and controller power isolated.
+Stop if timing cannot be demonstrated safely.
+
+## 6. Expanded packs and protected layout editing
+
+Start with one 64 KiB pack. Test the game-controlled bank selector inside
+one logical image. Add protected configuration updates only after reviewing
+the protocol, backup requirements, interrupted-update recovery and explicit
+confirmation flow. A game command must never change folder or pack.
+
+**Exit checks:** verify formatting, expected free pages, saves spanning
+internal banks, automatic switching, P09 fallback, USB image size and
+readback isolation. Record each game's results separately. Include a
+compatibility-sensitive title such as Doom 64. Validate 96 KiB next.
+Only enable 128 KiB after a separate RAM, timing and data-integrity review.
+Keep unsupported sizes disabled in both firmware and Pack Manager.
+
+## Evidence for every phase
+
+Record the revision, commands, changed files, build artifacts, warnings,
+test inputs and results. Use **PASS**, **FAIL**, **BLOCKED** or **NOT RUN**.
+Keep simulated, standalone and console evidence separate. Document open
+risks before advancing to the next hardware-dependent step.

@@ -1,12 +1,18 @@
 # CPAK2040
 
+**v0.2 design** · [45-bank specification](docs/v0.2/README.md) · [Development phases and acceptance tests](docs/v0.2/roadmap.md)
+
+The planned design reserves P09 in every folder for a standard 32 KiB
+Controller Pak. Four short clicks will select it. The current 40-bank build
+described below still ignores four clicks.
+
 > **40-bank standalone development build** for the original non-W Pico.
 > This build supports BOOTSEL navigation, LED identification, saved selection
 > and experimental USB transfers. It does **not** emulate the N64 bus yet.
 > Keep it disconnected from a controller. Read the [development guide](docs/development.md)
 > before flashing or migrating any saves. The stock USB backup aliases packs 9 and 10.
 >
-> [Implementation plan](docs/implementation-plan.md) ? [Test results](docs/test-results.md)
+> [Implementation plan](docs/implementation-plan.md) · [Test results](docs/test-results.md)
 
 ### Windows Pack Manager
 

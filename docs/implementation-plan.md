@@ -1,5 +1,8 @@
 # CPAK2040 development plan
 
+This plan covers the original 40-bank development cycle. Future work follows
+the [v0.2 specification](v0.2/README.md) and [phased plan](v0.2/roadmap.md).
+
 Baseline 16c1cd8aff02875f6252409f3fb89c48d0c309bc (zwenergy, GPLv3, TinyUSB MIT notices retained). Initial tree had untracked AGENTS.md and .vscode/. The code/ CMake entry uses -Ofast, RP2040, TinyUSB MSC, hardware_flash and multicore. With SDK 1.5.1 the attempted default RAM setting still leaves .text in XIP. Inspect actual addresses on each build.
 
 ## Findings

@@ -1,4 +1,17 @@
-# AGENTS.md — CPAK2040: 40-bank firmware
+# AGENTS.md — CPAK2040 firmware
+
+## Version scope
+
+For v0.2 development, follow [the v0.2 specification](docs/v0.2/README.md) and
+[phased plan](docs/v0.2/roadmap.md). They supersede the 40-bank counts, fixed
+index arithmetic, three-click ceiling, USB geometry and migration deliverables
+below only for v0.2. Each of five folders has eight configurable 32 KiB units
+and a permanent standard P09. Four short clicks select P09 in the current
+folder. Five or more are invalid. No migration tool is planned for the sole
+test Pico. Preserve the hardware, data protection, approval and reporting
+requirements below. Documentation alone does not authorize device operations.
+
+The following sections describe the 40-bank baseline and its safety rules.
 
 ## Project context
 
