@@ -1,6 +1,7 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
-**Status — design only.** The [40-bank standalone build](../development.md)
+**Status — Phase 1 host model complete.** See the [host test results](phase-1-results.md).
+No v0.2 firmware is enabled. The [40-bank standalone build](../development.md)
 at `36d2fcc951c04d461fe7be1d44d01f62d2d7be03` is the tested starting point.
 Its [Windows USB results](../test-results.md) do not validate v0.2 or the N64 bus.
 See the [development phases](roadmap.md) for implementation and test gates.

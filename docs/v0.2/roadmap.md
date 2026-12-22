@@ -2,10 +2,10 @@
 
 [Specification](README.md) · [40-bank baseline results](../test-results.md)
 
-**Status: documentation only.** All v0.2 implementation and test phases are
-**NOT RUN**. Use the existing standalone firmware and Pack Manager as the
+**Phase 1 PASS** — [host results and reproduction](phase-1-results.md).
+Phases 2–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
 regression baseline. Keep their build artifacts separate from v0.2 builds.
-No device operation, release or push is part of this documentation step.
+No device operation, release or push is part of Phase 1.
 
 ## 1. Geometry and layout model — host only
 

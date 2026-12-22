@@ -6,11 +6,17 @@ import sys
 
 out = Path(".build")
 out.mkdir(exist_ok=True)
-for name, sources in {"test":["pak"], "session":["pak","session"], "volume":["volume"]}.items():
+for name, sources in {"test":["pak"], "session":["pak","session"], "volume":["volume"],
+                      "layout":["layout"]}.items():
     binary = out / (name + (".exe" if os.name == "nt" else ""))
     subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode",
                     *(f"code/{x}.c" for x in sources), f"tests/{name}.c","-o",binary], check=True)
     subprocess.run([binary],check=True)
+    if name == "layout":
+        sys.path.insert(0,str(Path("code").resolve()))
+        from layout_image import check_layout_images
+        reserved = int(subprocess.check_output([binary, "--reserved-offset"]))
+        check_layout_images(reserved)
 subprocess.run([sys.executable,"tests/fat.py"],check=True)
 
 from tempfile import TemporaryDirectory
@@ -25,7 +31,6 @@ with TemporaryDirectory(dir=out) as tmp:
 
 if len(sys.argv) > 1:
     import struct
-    sys.path.insert(0,str(Path("code").resolve()))
     from check_image import verify, LIMIT
     elf = Path(sys.argv[1])
     raw = elf.read_bytes()
