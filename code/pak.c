@@ -9,15 +9,22 @@ unsigned destination(unsigned bank, Action a) {
     return bank;
 }
 
-Action sample(Button *b, bool raw, uint32_t now) {
+static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurable) {
+    unsigned short_limit = configurable ? 4u : 3u;
     // A raw press already underway at expiry reserves the sequence until
     // debounced or rejected. At the exact deadline a new sequence starts.
     Action result = NONE;
-    if (!b->down && !b->raw && b->count &&
+    // A subsequent edge can bounce across the deadline. In the configurable
+    // decoder, require stable up time before treating that press as noise.
+    bool settled = !configurable || now - b->edge >= DEBOUNCE_MS;
+    if (settled && !b->down && !b->raw && b->count &&
         now - b->released >= (b->held_long ? LONG_GAP : SHORT_GAP)) {
         if (!b->invalid) {
             if (b->held_long) result = b->count == 1 ? BACKUP : RESTORE;
-            else result = b->count == 1 ? NEXT : b->count == 2 ? FORWARD : BACK;
+            else if (b->count == 1) result = NEXT;
+            else if (b->count == 2) result = FORWARD;
+            else if (b->count == 3) result = BACK;
+            else result = COMPAT;
         }
         b->count = 0;
         b->invalid = false;
@@ -34,17 +41,29 @@ Action sample(Button *b, bool raw, uint32_t now) {
         bool long_press = now - b->pressed >= HOLD_MS;
         if (b->count && b->held_long != long_press) b->invalid = true;
         b->held_long = long_press;
-        if (b->count < 4) ++b->count;
-        if (b->count > (long_press ? 2u : 3u)) b->invalid = true;
+        if (b->count <= short_limit) ++b->count;
+        if (b->count > (long_press ? 2u : short_limit)) b->invalid = true;
         b->released = now;
     }
     return result;
 }
 
+Action sample(Button *b, bool raw, uint32_t now) {
+    return decode_gesture(b, raw, now, false);
+}
+
+Action sample_configurable(Button *b, bool raw, uint32_t now) {
+    return decode_gesture(b, raw, now, true);
+}
+
+void indicate_logical(Led *l, unsigned folder, unsigned pack, Action a, uint32_t now) {
+    bool fast = a == NEXT || a == COMPAT;
+    *l = (Led){now, fast ? pack + 1 : folder + 1,
+               fast ? FAST : SLOW, a == NONE ? pack + 1 : 0};
+}
+
 void indicate(Led *l, unsigned bank, Action a, uint32_t now) {
-    unsigned pack = bank % PACKS_PER_FOLDER + 1;
-    *l = (Led){now, a == NEXT ? pack : bank / PACKS_PER_FOLDER + 1,
-               a == NEXT ? FAST : SLOW, a == NONE ? pack : 0};
+    indicate_logical(l, bank / PACKS_PER_FOLDER, bank % PACKS_PER_FOLDER, a, now);
 }
 
 bool light(const Led *l, bool busy, uint32_t now) {

@@ -3,9 +3,10 @@
 [Specification](README.md) · [40-bank baseline results](../test-results.md)
 
 **Phase 1 PASS** — [host results and reproduction](phase-1-results.md).
-Phases 2–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
+**Phase 2 PASS** — [navigation, metadata and recovery tests](phase-2-results.md).
+Phases 3–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
 regression baseline. Keep their build artifacts separate from v0.2 builds.
-No device operation, release or push is part of Phase 1.
+No device operation, release or push is part of Phases 1–2.
 
 ## 1. Geometry and layout model — host only
 
@@ -38,7 +39,7 @@ for a device with no trusted layout. No migration utility is required.
 | F05/P09 | Double | F01/P01, one slow pulse |
 | F01/P09 | Triple | F05/P01, five slow pulses |
 | F04/P02 | Four short | F04/P09 once, no earlier navigation |
-| F04/P09 | Four short | Proposed repeat identification, no flash write |
+| F04/P09 | Four short | Repeat identification, no reload or additional flash write |
 | Any | Five or more short, mixed, or three long | No selection, USB entry or confirmation |
 | Dirty F02/P03 | Four short, more writes | Stay busy on P03 until safely committed, then P09 |
 | Valid layout, bad selection | Restart | F01/P01 without touching pack data |

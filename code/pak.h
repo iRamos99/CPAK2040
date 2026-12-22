@@ -20,7 +20,7 @@ static inline bool bank_offset(unsigned bank, uint32_t *out) {
     return true;
 }
 
-typedef enum { NONE, NEXT, FORWARD, BACK, BACKUP, RESTORE } Action;
+typedef enum { NONE, NEXT, FORWARD, BACK, BACKUP, RESTORE, COMPAT } Action;
 typedef struct {
     bool raw, down, invalid, held_long;
     unsigned count;
@@ -39,6 +39,8 @@ typedef struct {
 
 unsigned destination(unsigned bank, Action a);
 Action sample(Button *b, bool raw, uint32_t now);
+Action sample_configurable(Button *b, bool raw, uint32_t now);
+void indicate_logical(Led *led, unsigned folder, unsigned pack, Action a, uint32_t now);
 void indicate(Led *led, unsigned bank, Action a, uint32_t now);
 bool light(const Led *led, bool busy, uint32_t now);
 Selection decode(const uint8_t *page);

@@ -1,6 +1,7 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
-**Status — Phase 1 host model complete.** See the [host test results](phase-1-results.md).
+**Status — Phases 1 and 2 complete on the host.** See the [layout tests](phase-1-results.md)
+and [navigation and persistence results](phase-2-results.md).
 No v0.2 firmware is enabled. The [40-bank standalone build](../development.md)
 at `36d2fcc951c04d461fe7be1d44d01f62d2d7be03` is the tested starting point.
 Its [Windows USB results](../test-results.md) do not validate v0.2 or the N64 bus.
@@ -28,7 +29,7 @@ display or wiring is planned.
 | One long | Standalone USB backup | Preserve existing USB behavior |
 | Two long | Standalone USB restore to the selected logical pack | Preserve existing USB behavior |
 
-Proposed repeat behavior on P09: four clicks identify it again without a
+In the host model, four clicks on P09 identify it again without a
 reload or metadata write. Busy indication takes priority. Finish the entire
 gesture before dispatch, including waiting after the fourth release so a
 fifth press can invalidate it. Never emit intermediate actions.
