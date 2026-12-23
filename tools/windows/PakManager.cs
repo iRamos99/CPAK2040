@@ -18,7 +18,17 @@ internal sealed class PakManager : Form
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 #if CPAK_V02
-        Application.Run(new Desk());
+        bool first;
+        using(var instance=new System.Threading.Mutex(true,"Local\\CPAK2040-Workspace-43",out first))
+        {
+            if(!first) { MessageBox.Show("Pack Manager 4.3 is already running."); return; }
+            using(var window=new Desk())
+            {
+                try { Journal.Prompt(window); }
+                catch(Exception error) { MessageBox.Show(error.Message,"Save recovery"); return; }
+                if(!File.Exists(Journal.Pending)) Application.Run(window);
+            }
+        }
 #else
         Application.Run(new PakManager());
 #endif

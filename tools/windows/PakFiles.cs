@@ -52,6 +52,18 @@ internal static class PakFiles
     [DllImport("kernel32.dll")]
     static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInfoNative info);
 
+#if CPAK_V02
+    internal static string Identity(string path)
+    {
+        using(var f=File.OpenRead(path)) {
+            FileInfoNative info;
+            Require(GetFileInformationByHandle(f.SafeFileHandle,out info) && info.links==1,
+                    "Cannot safely edit a linked or unidentified file. "+path);
+            return info.serial+"-"+info.indexHigh+"-"+info.indexLow;
+        }
+    }
+#endif
+
     internal static int Identify(string root)
     {
         DriveInfo d = new DriveInfo(root);

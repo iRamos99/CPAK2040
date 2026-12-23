@@ -92,7 +92,12 @@ internal sealed partial class Desk
             Add(side.Buttons,"Delete",delegate { DeleteNotes(side); });
             Add(side==LeftPane ? layoutTools : browserTools,"Lock / unlock",delegate {
                 PakFiles.Require(side.File!=null,"Select a pack.");
-                side.File.Locked=!side.File.Locked;
+                if(side.File.ProjectMember)
+                {
+                    PakFiles.Require(!side.File.ContentChanged || side.File.Locked,"Save changes before locking this pack.");
+                    Apply(new Dictionary<PackFile,byte[]>(),new Dictionary<PackFile,bool>{{side.File,!side.File.Locked}});
+                }
+                else side.File.Locked=!side.File.Locked;
                 RefreshAll();
             });
             side.Notes.DoubleClick+=delegate { Run(delegate {

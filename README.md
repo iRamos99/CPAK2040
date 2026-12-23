@@ -1,6 +1,6 @@
 # CPAK2040
 
-[Phase 4.2 dual-pane Pack Manager](docs/v0.2/phase-4-2.md) lets you inspect backups, copy individual notes and preview consolidation.
+[Phase 4.3 Pack Manager](docs/v0.2/phase-4-3.md) supports local projects, multi-folder edits and revision history.
 
 **v0.2 standalone development build** · [45-pack setup and tests](docs/v0.2/phase-3.md) · [Specification](docs/v0.2/README.md) · [Roadmap](docs/v0.2/roadmap.md)
 

@@ -6,7 +6,8 @@ $suffix = ''
 if ($V02) {
     $defines = @('/define:CPAK_V02')
     $suffix = '-v02-45'
-    $offline = @('tools\windows\OfflinePack.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs')
+    $offline = @('tools\windows\OfflinePack.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs',
+        'tools\windows\LocalPicker.cs','tools\windows\Journal.cs','tools\windows\Session.cs','tools\windows\Project.cs','tools\windows\History.cs')
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location (Join-Path $PSScriptRoot '..\..')
@@ -17,11 +18,11 @@ try {
     & ".\.build\PakFilesTests$suffix.exe"
     if ($LASTEXITCODE) { throw 'Pack file tests failed' }
     if ($V02) {
-        & $compiler @defines /nologo /warnaserror /optimize /out:.build\OfflineTests.exe tools\windows\PakFiles.cs /main:OfflineTests tests\OfflineTests.cs tools\windows\PakManager.cs @offline
+        & $compiler @defines /nologo /warnaserror /optimize /out:.build\OfflineTests.exe tools\windows\PakFiles.cs /main:OfflineTests tests\OfflineTests.cs tests\ProjectTests.cs tools\windows\PakManager.cs @offline
         if ($LASTEXITCODE) { throw 'Offline compilation failed' }
         & .\.build\OfflineTests.exe
         if ($LASTEXITCODE) { throw 'Offline tests failed' }
-        if ($SideBySide) { $suffix += '-phase4.2' }
+        if ($SideBySide) { $suffix += '-phase4.3' }
     }
     & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:artifacts\CPAK2040-Pack-Manager$suffix.exe" tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
     if ($LASTEXITCODE) { throw 'Pack Manager compilation failed' }

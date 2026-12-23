@@ -7,9 +7,12 @@ using System.Text;
 internal sealed class PackFile
 {
     internal string PathName, Problem;
-    internal byte[] Original, Current;
+    internal byte[] Original, Current, VerifiedRestore;
     internal bool Locked { get; set; }
-    internal bool Changed { get { return Current!=null && !ReferenceEquals(Original,Current) && (Original==null || !Original.SequenceEqual(Current)); } }
+    internal bool ProjectMember, SavedLock;
+    internal bool LockChanged { get { return ProjectMember && SavedLock!=Locked; } }
+    internal bool Changed { get { return ContentChanged || LockChanged; } }
+    internal bool ContentChanged { get { return Current!=null && !ReferenceEquals(Original,Current) && (Original==null || !Original.SequenceEqual(Current)); } }
     internal string Name { get { return Path.GetFileNameWithoutExtension(PathName).ToUpperInvariant(); } }
     internal int Count { get; private set; }
     internal PackFile(string path,byte[] fresh)
@@ -104,6 +107,7 @@ internal sealed class Collection45
     internal readonly string Folder;
     internal readonly List<PackFile> Files=new List<PackFile>();
     internal string Error;
+    internal readonly Project Project;
     internal byte[] Layout, Manifest;
     internal bool Trusted { get { return Error==null; } }
     internal string LayoutPath { get { return Path.Combine(Folder,"LAYOUT.txt"); } }
@@ -124,6 +128,7 @@ internal sealed class Collection45
             PakFiles.Require(Text(Manifest).Split('\n').OrderBy(s=>s).SequenceEqual(
                 Text(HashList()).Split('\n').OrderBy(s=>s),StringComparer.OrdinalIgnoreCase),
                 "SHA256SUMS.txt differs from the files.");
+            if(!Project.InHistory(Folder)) Project=Project.Open(this);
         } catch(Exception ex) { Error=ex.Message; }
     }
     static string Text(byte[] bytes)

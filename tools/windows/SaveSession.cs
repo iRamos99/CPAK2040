@@ -14,12 +14,14 @@ internal static class SaveSession
         public byte[] Before, After;
         public void Check(byte[] expected)
         {
-            PakFiles.Require(OfflinePack.Load(PathName,131072).SequenceEqual(expected),
+            OfflinePack.Local(PathName);
+            PakFiles.Require(expected==null ? !File.Exists(PathName) : OfflinePack.Load(PathName,131072).SequenceEqual(expected),
                 "File changed outside this session. Reopen "+PathName);
         }
     }
-    internal static string Commit(Collection45 backup,IEnumerable<PackFile> all,Action<int> beforeReplace)
+    internal static string Commit(Collection45 backup,IEnumerable<PackFile> all,Action<int> beforeReplace,string message="")
     {
+        PakFiles.Require(!File.Exists(Journal.Pending),"Restart Pack Manager to review the interrupted transaction.");
         var files=all.ToArray();
         var dirty=files.Where(f=>f.Changed).ToArray();
         PakFiles.Require(dirty.Length>0,"There are no pending changes.");
@@ -27,24 +29,27 @@ internal static class SaveSession
         var changes=new List<Change>();
         if(managed)
         {
-            PakFiles.Require(backup.Trusted,"Recovery mode is read-only.");
-            PakFiles.Require(new Collection45(backup.Folder).Trusted,"Backup changed. Reopen it before saving.");
+            PakFiles.Require(backup.Trusted && !Project.InHistory(backup.Folder),"Recovery mode is read-only.");
+            var live=new Collection45(backup.Folder);
+            PakFiles.Require(live.Trusted && (backup.Project==null ? live.Project==null :
+                live.Project!=null && live.Project.Id==backup.Project.Id &&
+                live.Project.Head.SequenceEqual(backup.Project.Head)),"Backup changed. Reopen it before saving.");
             changes.Add(new Change { PathName=backup.LayoutPath, Before=backup.Layout });
         }
         foreach(var f in files)
         {
             bool left=backup!=null && backup.Files.Contains(f);
             if(!f.Changed && !(left && managed)) continue;
-            if(f.Changed)
+            if(f.ContentChanged)
             {
-                PakFiles.Require(f.Problem==null && f.Count>0 && !f.Locked && f.Current.Length==f.Original.Length,
+                bool restoring=left && backup.Project!=null && ReferenceEquals(f.Current,f.VerifiedRestore);
+                PakFiles.Require((restoring || (f.Problem==null && f.Count>0)) && (!f.Locked || restoring) && (f.Original==null || f.Current.Length==f.Original.Length),
                     "Unsupported or locked file "+f.Name);
                 string parent=Path.GetDirectoryName(f.PathName);
-                if(!left) PakFiles.Require(!File.Exists(Path.Combine(parent,"LAYOUT.txt")) &&
-                    !File.Exists(Path.Combine(parent,"SHA256SUMS.txt")),"Managed folder is read-only on the right.");
-                for(int i=0;i<f.Count;i++) f.Read(i);
+                if(!left) PakFiles.Require(!Desk.Managed(parent),"Managed folder is read-only on the right.");
+                if(!restoring) for(int i=0;i<f.Count;i++) f.Read(i);
             }
-            changes.Add(new Change { PathName=f.PathName,Before=f.Original,After=f.Changed?f.Current:null });
+            changes.Add(new Change { PathName=f.PathName,Before=f.Original,After=f.ContentChanged?f.Current:null });
         }
         byte[] manifest=null;
         if(managed)
@@ -54,8 +59,19 @@ internal static class SaveSession
         }
         PakFiles.Require(changes.Select(c=>c.PathName).Distinct(StringComparer.OrdinalIgnoreCase).Count()==changes.Count,
             "Two edits refer to the same file.");
-        foreach(var c in changes) c.Check(c.Before);
+        var ids=new HashSet<string>();
+        foreach(var c in changes) {
+            c.Check(c.Before);
+            if(c.Before!=null) PakFiles.Require(ids.Add(PakFiles.Identity(c.PathName)),"Multiple paths to the same file.");
+        }
+        byte[] pointer=null;
+        if(managed && backup.Project!=null)
+        {
+            pointer=backup.Project.Prepare(backup,message);
+            changes.Add(new Change { PathName=backup.Project.HeadPath, Before=backup.Project.Head,After=pointer });
+        }
         string id=DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N");
+        bool started=false;
         var installed=new Stack<Change>();
         var locations=new HashSet<string>();
         try
@@ -68,21 +84,26 @@ internal static class SaveSession
                 Directory.CreateDirectory(dir);
                 locations.Add(dir);
                 c.History=Path.Combine(dir,Path.GetFileName(c.PathName));
-                OfflinePack.Save(c.History,c.Before);
+                if(c.Before!=null) OfflinePack.Save(c.History,c.Before);
                 if(c.After==null) continue;
                 c.Temp=Path.Combine(parent,".cpak-"+Guid.NewGuid().ToString("N")+".tmp");
                 OfflinePack.Save(c.Temp,c.After);
             }
-            foreach(var c in changes.Where(x=>x.After!=null))
+            var writes=changes.Where(x=>x.After!=null).ToArray();
+            Journal.Begin(writes.Select(c=>Journal.Entry(c.PathName,c.Before,c.After,c.History)));
+            started=true;
+            foreach(var c in writes)
             {
                 if(beforeReplace!=null) beforeReplace(installed.Count);
                 c.Check(c.Before);
-                File.Replace(c.Temp,c.PathName,null);
+                if(c.Before==null) File.Move(c.Temp,c.PathName);
+                else File.Replace(c.Temp,c.PathName,null);
                 installed.Push(c);
                 c.Check(c.After);
             }
             foreach(var c in changes) c.Check(c.After??c.Before);
             if(managed) PakFiles.Require(new Collection45(backup.Folder).Trusted,"Final manifest verification failed.");
+            Journal.Finish();
         }
         catch(Exception error)
         {
@@ -91,11 +112,13 @@ internal static class SaveSession
             {
                 try {
                     c.Check(c.After);
+                    if(c.Before==null) { File.Delete(c.PathName); continue; }
                     OfflinePack.Save(c.Temp,c.Before);
                     File.Replace(c.Temp,c.PathName,null);
                     c.Check(c.Before);
                 } catch(Exception ex) { failures.Add(c.PathName+"   "+ex.Message); }
             }
+            if(started && failures.Count==0) Journal.Finish();
             throw new IOException(error.Message+(failures.Count==0?"\r\nNo pending edits were retained on disk.":
                 "\r\nRollback incomplete. Check these files before continuing.\r\n"+String.Join("\r\n",failures))+
                 "\r\nRecovery folders\r\n"+String.Join("\r\n",locations),error);
@@ -105,34 +128,49 @@ internal static class SaveSession
             foreach(var c in changes.Where(x=>x.Temp!=null))
                 try { File.Delete(c.Temp); } catch(IOException) {} catch(UnauthorizedAccessException) {}
         }
-        foreach(var f in dirty) f.Original=f.Current;
+        foreach(var f in dirty) { f.Original=f.Current; f.SavedLock=f.Locked; }
         if(managed) backup.Manifest=manifest;
+        if(pointer!=null) backup.Project.Head=pointer;
         return String.Join("\r\n",locations);
     }
 }
 
 internal sealed partial class Desk
 {
-    readonly Stack<Dictionary<PackFile,byte[]>> undo=new Stack<Dictionary<PackFile,byte[]>>();
+    sealed class Step : Dictionary<PackFile,byte[]>
+    {
+        internal readonly Dictionary<PackFile,bool> Locks=new Dictionary<PackFile,bool>();
+    }
+    readonly Stack<Step> undo=new Stack<Step>();
     Button undoButton,saveButton;
     internal void Undo()
     {
         if(undo.Count==0) return;
-        foreach(var change in undo.Pop()) change.Key.Current=change.Value;
+        var step=undo.Pop();
+        foreach(var setting in step.Locks) setting.Key.Locked=setting.Value;
+        foreach(var change in step) {
+            change.Key.Current=change.Value;
+            if(change.Value==null) local.Remove(change.Key.PathName);
+        }
+        if(step.ContainsValue(null)) ShowDirectory();
         RefreshAll();
     }
     void SavePending()
     {
-        var list=AllFiles().Where(f=>f.Changed).Select(f=>f.PathName).ToArray();
-        if(list.Length==0) return;
-        if(!Confirm("Replace these local files after saving verified recovery copies?\r\n\r\n"+
-            String.Join("\r\n",list)+"\r\n\r\nManaged hashes will be updated. The Pico is unchanged.")) return;
+        string message;
+        if(!AllFiles().Any(f=>f.Changed) || !Review(out message)) return;
         string dirs;
-        try { UseWaitCursor=true; dirs=SaveSession.Commit(Backup,AllFiles(),null); }
+        try { UseWaitCursor=true; dirs=CommitAll(message); }
         finally { UseWaitCursor=false; }
+        MessageBox.Show(this,"Saved and verified. Recovery copies are in\r\n"+dirs,Text);
+    }
+    internal int PendingCount { get { return AllFiles().Count(f=>f.Changed); } }
+    internal string CommitAll(string message)
+    {
+        string dirs=SaveSession.Commit(Backup,AllFiles(),null,message);
         undo.Clear();
         RefreshAll();
-        MessageBox.Show(this,"Saved and verified. Recovery copies are in\r\n"+dirs,Text);
+        return dirs;
     }
     partial void Persistence()
     {
@@ -140,9 +178,7 @@ internal sealed partial class Desk
         saveButton=Add(toolbar,"Save changes",SavePending);
         Add(toolbar,"Discard",delegate {
             if(undo.Count>0 && Confirm("Discard all pending edits?")) {
-                foreach(var f in AllFiles()) f.Current=f.Original;
-                undo.Clear();
-                RefreshAll();
+                DiscardAll();
             }
         });
         KeyPreview=true;
@@ -153,7 +189,8 @@ internal sealed partial class Desk
             }
         };
         FormClosing+=delegate(object sender,FormClosingEventArgs e) {
-            if(AllFiles().Any(f=>f.Changed) && !Confirm("Close and discard all unsaved edits?")) e.Cancel=true;
+            e.Cancel=true;
+            Run(delegate { e.Cancel=!ResolvePending(); });
         };
     }
 }

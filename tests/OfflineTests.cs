@@ -93,6 +93,7 @@ internal static class OfflineTests
     [STAThread]
     static void Main(string[] args)
     {
+        Journal.Folder=Path.Combine(Path.GetFullPath(".build"),"journal-"+Guid.NewGuid().ToString("N"));
         if(args.Length==2 && args[0]=="--emulators") { EmulatorCheck(args[1]); return; }
         if (args.Length==3)
         {
@@ -183,6 +184,7 @@ internal static class OfflineTests
         new byte[]{78,90,90,69,48,49,0,9,2,3,0,0,26,0,0,0,26,27,28,16}.CopyTo(entry,0);
         var note1=new PakNote(3,entry,Enumerable.Range(0,768).Select(i=>(byte)(i/256+1)).ToArray());
         var raw=empty.Insert(note1);
+        try { ProjectTests.Test(raw); } catch(Exception e) { Console.Error.WriteLine(e); Environment.Exit(1); }
         var source=new OfflinePack("F01P01",raw);
         Check(source.Used==3 && source.Notes[0].Title=="ABC0.A");
         Check(source.Notes[0].Encode().SequenceEqual(note1.Encode()));

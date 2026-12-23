@@ -97,7 +97,7 @@ internal sealed partial class Desk : Form
     }
     internal Desk()
     {
-        Text="CPAK2040   /   Pack Manager 4.2   •   v0.2";
+        Text="CPAK2040   /   Pack Manager 4.3   •   v0.2";
         Font=new Font("Segoe UI",9);
         BackColor=Color.FromArgb(242,246,248);
         Size=new Size(1300,840);
@@ -113,17 +113,9 @@ internal sealed partial class Desk : Form
         frame.Controls.Add(panes,0,1);
         frame.Controls.Add(status,0,2);
         Add(toolbar,"Device / USB...",delegate { PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first."); using(var dialog=new PakManager()) dialog.ShowDialog(this); });
-        Add(toolbar,"Open backup...",delegate { Choose(true); });
-        Add(toolbar,"Open local folder...",delegate { Choose(false); });
-        Add(toolbar,"Open MPK...",delegate {
-            using(var picker=new OpenFileDialog {Filter="Controller Pak (*.mpk)|*.mpk"})
-                if(picker.ShowDialog(this)==DialogResult.OK) {
-                    Open(false,Path.GetDirectoryName(picker.FileName));
-                    var row=browser.Items.Cast<ListViewItem>().First(r=>String.Equals(((PackFile)r.Tag).PathName,picker.FileName,StringComparison.OrdinalIgnoreCase));
-                    row.Selected=true;
-                    row.EnsureVisible();
-                }
-        });
+        Add(toolbar,"Open project...",ChooseProject);
+        Add(toolbar,"Open local...",PickLocal);
+        ProjectButtons();
         var map=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=10,RowCount=5 };
         map.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,40));
         for(int i=0;i<9;i++) map.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/9));
@@ -184,39 +176,34 @@ internal sealed partial class Desk : Form
         bar.Controls.Add(b);
         return b;
     }
-    void Choose(bool left)
+    void ChooseProject()
     {
-        using(var d=new FolderBrowserDialog { Description=left?"CPAK2040 backup with layout and hashes":"Local MPK directory" })
-            if(d.ShowDialog(this)==DialogResult.OK) Open(left,d.SelectedPath);
+        using(var d=new FolderBrowserDialog { Description="Open a project or verified backup" })
+            if(d.ShowDialog(this)==DialogResult.OK) Open(true,d.SelectedPath);
     }
     internal void Open(bool left,string path)
     {
-        CheckOpen(left,path);
+        if(!left && Backup!=null) PakFiles.Require(!SameFolder(path,Backup.Folder),"This project is already open on the left.");
         OfflinePack.Local(path);
         path=Path.GetFullPath(path);
         if(left)
         {
             PakFiles.Require(File.Exists(Path.Combine(path,"LAYOUT.txt")) ||
                 Directory.GetFiles(path,"F0?P0?.MPK").Length>0,"No CPAK2040 packs or metadata found.");
+            if(!ResolvePending()) return;
             var backup=new Collection45(path);
+            if(SameFolder(directory,path)) {
+                directory=null; browser.Items.Clear(); RightPane.File=null;
+                rightPath.Text="Open a local folder";
+            }
+            undo.Clear();
+            foreach(var f in local.Values.Where(f=>SameFolder(Path.GetDirectoryName(f.PathName),path)).ToArray())
+                local.Remove(f.PathName);
             Backup=backup;
             leftPath.Text="CPAK2040    "+path;
             LeftPane.File=backup.Files[0];
         }
-        else
-        {
-            var files=Directory.GetFiles(path,"*.mpk").Where(f=>Path.GetExtension(f).Equals(".mpk",StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f=>f).Select(f=>new PackFile(f)).ToArray();
-            directory=path;
-            rightPath.Text="LOCAL    "+directory;
-            RightPane.File=null;
-            browser.BeginUpdate();
-            browser.Items.Clear();
-            foreach(var f in files) browser.Items.Add(new ListViewItem(new[]{Path.GetFileName(f.PathName),
-                f.Current==null?"-":(f.Current.Length/1024)+" KiB",""}) { Tag=f });
-            browser.EndUpdate();
-            if(files.Length>0) browser.Items[0].Selected=true;
-        }
+        else LoadLocal(path);
         RefreshAll();
     }
     void RefreshAll()

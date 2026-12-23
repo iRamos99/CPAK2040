@@ -9,20 +9,12 @@ internal sealed partial class Desk
     IEnumerable<PackFile> AllFiles()
     {
         if(Backup!=null) foreach(var file in Backup.Files) yield return file;
-        foreach(ListViewItem row in browser.Items) yield return (PackFile)row.Tag;
+        foreach(var file in local.Values) yield return file;
     }
     static bool Confirm(string text)
     {
         return MessageBox.Show(text,"Pack Manager",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2)==DialogResult.Yes;
-    }
-    void CheckOpen(bool left,string path)
-    {
-        PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or undo pending changes first.");
-        undo.Clear();
-        string other=left ? directory : Backup==null ? null : Backup.Folder;
-        if(other!=null) PakFiles.Require(!String.Equals(Path.GetFullPath(path).TrimEnd('\\'),
-            other.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase),"Use different folders for the two panes.");
     }
     static void Export(string name,byte[] bytes)
     {
@@ -30,27 +22,31 @@ internal sealed partial class Desk
             "CPAK note|*.cpnote":"Controller Pak|*.mpk",Title="Choose a new file"})
             if(dialog.ShowDialog()==DialogResult.OK) {
                 string dir=Path.GetDirectoryName(dialog.FileName);
-                PakFiles.Require(!File.Exists(Path.Combine(dir,"LAYOUT.txt")) &&
-                    !File.Exists(Path.Combine(dir,"SHA256SUMS.txt")),"Export outside the managed backup folder.");
+                PakFiles.Require(!Managed(dir),"Export outside the managed backup folder.");
                 OfflinePack.Save(dialog.FileName,bytes);
             }
     }
     void Writable(Side side)
     {
         PakFiles.Require(side.File!=null && side.File.Problem==null && !side.File.Locked,"Select an unlocked supported pack.");
-        if(side==LeftPane) PakFiles.Require(Backup.Trusted,"Backup is in read-only recovery mode.");
-        else PakFiles.Require(!File.Exists(Path.Combine(directory,"LAYOUT.txt")) &&
-            !File.Exists(Path.Combine(directory,"SHA256SUMS.txt")),"Open managed backups on the left. This directory is read-only.");
+        if(side==LeftPane) PakFiles.Require(Backup.Trusted && !Project.InHistory(Backup.Folder),"Backup is in read-only recovery mode.");
+        else PakFiles.Require(!Managed(directory),"Open managed backups on the left. This directory is read-only.");
     }
     void Stage(PackFile file,byte[] next)
     {
         Apply(new Dictionary<PackFile,byte[]> { { file,next } });
     }
-    internal void Apply(Dictionary<PackFile,byte[]> edits)
+    internal void Apply(Dictionary<PackFile,byte[]> edits,Dictionary<PackFile,bool> settings=null)
     {
-        edits=edits.Where(x=>!x.Key.Current.SequenceEqual(x.Value)).ToDictionary(x=>x.Key,x=>x.Value);
-        if(edits.Count==0) return;
-        undo.Push(edits.Keys.ToDictionary(f=>f,f=>f.Current));
+        edits=edits.Where(x=>x.Key.Current==null || !x.Key.Current.SequenceEqual(x.Value)).ToDictionary(x=>x.Key,x=>x.Value);
+        var step=new Step();
+        if(settings!=null) foreach(var setting in settings) {
+            step.Locks.Add(setting.Key,setting.Key.Locked);
+            setting.Key.Locked=setting.Value;
+        }
+        if(edits.Count==0 && step.Locks.Count==0) return;
+        foreach(var f in edits.Keys) step.Add(f,f.Current);
+        undo.Push(step);
         foreach(var change in edits) change.Key.Current=change.Value;
         RefreshAll();
     }
@@ -70,7 +66,7 @@ internal sealed partial class Desk
         };
         Add(layoutTools,"Format",delegate { Format(LeftPane); });
         Add(browserTools,"Format",delegate { Format(RightPane); });
-        Add(browserTools,"New MPK",delegate { Export("Empty.mpk",PackFile.Format()); });
+        Add(browserTools,"New MPK",NewLocalDialog);
         foreach(var pane in new[]{LeftPane,RightPane})
         {
             Add(pane.Buttons,"Export MPK",delegate {
@@ -87,6 +83,12 @@ internal sealed partial class Desk
     partial void Planning();
     partial void Updated()
     {
+        cloneButton.Enabled=Backup!=null && Backup.Trusted;
+        historyButton.Enabled=cloneButton.Enabled && Backup.Project!=null;
+        if(historyButton.Enabled) {
+            leftPath.Text=Backup.Project.Name+"   /   "+Backup.Folder;
+            status.Text="Saved revision "+System.Text.Encoding.ASCII.GetString(Backup.Project.Head,0,9)+"   |   45 packs   |   Device offline";
+        }
         undoButton.Enabled=undo.Count>0;
         saveButton.Enabled=AllFiles().Any(f=>f.Changed);
         RightPane.Controller.Visible=RightPane.File!=null && RightPane.File.Count==4;

@@ -20,7 +20,9 @@ Each step is committed locally. Use disposable test directories. Keep private
 game files, temporary builds and machine-specific paths out of source control.
 Gameplay validation depends on an emulator, compatible game and user session.
 
-## Build and open
+## Build and open (Phase 4.2)
+
+For current builds use the [Phase 4.3 guide](phase-4-3.md).
 
 Run from the repository root on Windows with the .NET Framework compiler.
 
@@ -123,7 +125,10 @@ python tests/run.py .build/phase3-v02/CPAK2040-v02-45-standalone-dev.elf
 | PASS | Multi-note skip/cancel/replace, undo, lock exclusion, page and note limits, stale-file rejection, injected failure and rollback across two directories |
 | PASS | Seven emulator bundles (28 standard filesystems). Doom 64 and Fighting Force 64 combined into one pack, moved to controller 4 of a duplicate and read back with matching payloads. Controllers 1–3 and original files unchanged |
 | PASS | Python independently verified the 45 demo hashes, filesystems and both note identities and payloads. Existing host regression suite and firmware overlap checks passed |
-| NOT RUN | Interactive drag gestures and native dialogs, emulator gameplay, real N64 bus, hardware restore with this GUI and power-cut recovery |
+| PASS (user) | Pack-to-pack move and copy, drag-and-drop and opening a combined Batocera pack |
+| PASS (user) | Open MPK starts in the current directory and selects the chosen file in its containing folder |
+| UX issue | Open local folder starts from scratch. [Project workflow proposal](projects.md) covers a unified picker, session history and whole-card sync |
+| NOT RUN | Emulator gameplay, real N64 bus, hardware restore with this GUI and power-cut recovery |
 
 The side-by-side Windows build tested on December 23, 2026 had SHA-256
 `6580A05FA8A623EF4D80776F6F80F018895C49B0EBA62D24CF0A5FA68152DCB0`.
