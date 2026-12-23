@@ -18,6 +18,15 @@ for name, sources in {"test":["pak"], "session":["pak","session"], "volume":["vo
         from layout_image import check_layout_images
         reserved = int(subprocess.check_output([binary, "--reserved-offset"]))
         check_layout_images(reserved)
+volume45 = out / ("volume45.exe" if os.name == "nt" else "volume45")
+subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V02",
+                "code/layout.c","code/volume.c","tests/volume.c","-o",volume45],check=True)
+subprocess.run([volume45],check=True)
+device45 = out / ("device45.exe" if os.name == "nt" else "device45")
+subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V02",
+                "code/layout.c","code/config.c","code/navigation.c","code/pak.c",
+                "code/volume.c","code/device45.c","tests/device45.c","-o",device45],check=True)
+subprocess.run([device45],check=True)
 subprocess.run([sys.executable,"tests/fat.py"],check=True)
 
 from tempfile import TemporaryDirectory
@@ -36,16 +45,17 @@ if len(sys.argv) > 1:
     elf = Path(sys.argv[1])
     raw = elf.read_bytes()
     uf2 = elf.with_suffix(".uf2").read_bytes()
-    verify(raw,uf2)
+    limit = 0x10000000 + reserved if "v02" in elf.name else LIMIT
+    verify(raw,uf2,limit=limit)
     for fmt in ("ELF","UF2"):
         a,b = bytearray(raw),bytearray(uf2)
         if fmt == "ELF":
             phoff = struct.unpack_from("<I",a,28)[0]
-            struct.pack_into("<I",a,phoff+12,LIMIT)
+            struct.pack_into("<I",a,phoff+12,limit)
         else:
-            struct.pack_into("<I",b,16,LIMIT)
+            struct.pack_into("<I",b,16,limit)
         try:
-            verify(a,b)
+            verify(a,b,limit=limit)
         except ValueError as exc:
             assert "overlaps" in str(exc) or "unsafe" in str(exc)
         else:

@@ -1,7 +1,11 @@
 #include "volume.h"
 
-_Static_assert(PAK_SIZE % (BLOCK * SPC) == 0 && BANKS * CHAIN < 4085 &&
-               HEADER + BANKS * BLOCKS <= UINT16_MAX, "FAT12 geometry");
+_Static_assert(PAK_SIZE % (BLOCK * SPC) == 0 && FILE_COUNT * CHAIN < 4085 &&
+               DISK_BLOCKS <= UINT16_MAX && sizeof VOLUME_LABEL == 12, "FAT12 geometry");
+
+void volume_reconfigured(Volume *v) {
+    if (v->writable && v->covered && !v->committed) v->failed = true;
+}
 
 static void put16(uint8_t *p, unsigned value) {
     p[0] = value;
@@ -26,7 +30,7 @@ unsigned capacity(const Volume *v) {
 
 bool mount_volume(Volume *v, bool writable, unsigned target) {
     memset(v, 0, sizeof *v);
-    if (target >= BANKS) {
+    if (target >= FILE_COUNT) {
         v->ejected = true;
         return false;
     }
@@ -48,19 +52,19 @@ bool mount_volume(Volume *v, bool writable, unsigned target) {
     boot[24] = boot[26] = 1;
     boot[36] = 0x80;
     boot[38] = 0x29;
-    put16(boot + 39, writable ? 0x4000 + target : 0x2040);
-    memcpy(boot + 43, "CPAK2040   FAT12   ", 19);
+    put16(boot + 39, writable ? RESTORE_SERIAL + target : BACKUP_SERIAL);
+    memcpy(boot + 43, VOLUME_LABEL "FAT12   ", 19);
     put16(boot + 510, 0xaa55);
     memcpy(root, boot + 43, 11);
     root[11] = 8;
     link_cluster(fat, 0, 0xff8);
     link_cluster(fat, 1, 0xfff);
-    for (unsigned i = 0; i < (writable ? 1 : BANKS); ++i) {
+    for (unsigned i = 0; i < (writable ? 1 : FILE_COUNT); ++i) {
         uint8_t *entry = root + (i + 1) * 32;
         memcpy(entry, writable ? "MEMPAK  MPK" : "F01P01  MPK", 11);
         if (!writable) {
-            entry[2] += i / PACKS_PER_FOLDER;
-            entry[5] += i % PACKS_PER_FOLDER;
+            entry[2] += i / FILES_PER_FOLDER;
+            entry[5] += i % FILES_PER_FOLDER;
         }
         entry[11] = 0x20;
         put16(entry + 24, 0x21);
@@ -72,7 +76,7 @@ bool mount_volume(Volume *v, bool writable, unsigned target) {
     }
     // FAT12 bad-cluster markers exclude the virtual padding from allocation.
     if (writable) {
-        for (unsigned c = 2 + CHAIN; c < 2 + BANKS * CHAIN; ++c)
+        for (unsigned c = 2 + CHAIN; c < 2 + FILE_COUNT * CHAIN; ++c)
             link_cluster(fat, c, 0xff7);
     }
     return true;
@@ -98,10 +102,16 @@ bool disk_read(const Volume *v, uint32_t lba, uint32_t offset, void *out, uint32
             return true;
         } else {
             unsigned bank = v->writable ? v->target : (pos - start) / PAK_SIZE;
+#ifdef CPAK_V02
+            static const Layout standard = {{255,255,255,255,255},1};
+            if (!layout_range(&standard,bank,0,UNIT_BYTES,&base)) return false;
+#else
             if (!bank_offset(bank,&base)) return false;
+#endif
             unsigned within = (pos - start) % PAK_SIZE;
             take = PAK_SIZE - within;
             src = flash_at(base + within);
+            if (!src) return false;
         }
         if (take > n) take = n;
         memcpy(dst,src,take);

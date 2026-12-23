@@ -8,7 +8,17 @@ using Microsoft.Win32.SafeHandles;
 
 internal static class PakFiles
 {
-    internal const int Size = 32768, Count = 40, Backup = -1;
+    internal const int Size = 32768, Backup = -1;
+#if CPAK_V02
+    internal const int PerFolder = 9;
+    internal const string Label = "CPAK2040V2", Version = "v0.2";
+    internal const uint BackupSerial = 0x2045, RestoreSerial = 0x4500;
+#else
+    internal const int PerFolder = 8;
+    internal const string Label = "CPAK2040", Version = "40-pack";
+    internal const uint BackupSerial = 0x2040, RestoreSerial = 0x4000;
+#endif
+    internal const int Count = 5 * PerFolder;
 
     internal static void Require(bool ok, string message)
     {
@@ -18,14 +28,14 @@ internal static class PakFiles
     internal static string Name(int bank)
     {
         Require(bank >= 0 && bank < Count, "Invalid pack number.");
-        return String.Format("F{0:00}P{1:00}.MPK", bank / 8 + 1, bank % 8 + 1);
+        return String.Format("F{0:00}P{1:00}.MPK", bank / PerFolder + 1, bank % PerFolder + 1);
     }
 
     internal static int Decode(uint serial)
     {
-        if (serial == 0x2040) return Backup;
-        Require(serial >= 0x4000 && serial < 0x4000 + Count, "Unknown CPAK2040 firmware or volume serial.");
-        return (int)serial - 0x4000;
+        if (serial == BackupSerial) return Backup;
+        Require(serial >= RestoreSerial && serial < RestoreSerial + Count, "Unknown CPAK2040 firmware or volume serial.");
+        return (int)(serial - RestoreSerial);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -48,10 +58,10 @@ internal static class PakFiles
         uint serial, max, flags;
         StringBuilder label = new StringBuilder(64), format = new StringBuilder(32);
         Require(d.DriveType == DriveType.Removable && d.IsReady && d.TotalSize == Count * Size,
-                "Expected a mounted 40-pack removable drive.");
+                "Expected a mounted " + Count + "-pack removable drive.");
         Require(GetVolumeInformation(root, label, label.Capacity, out serial, out max, out flags,
                                      format, format.Capacity), "Cannot read volume identity.");
-        Require(label.ToString() == "CPAK2040" && format.ToString() == "FAT", "Unexpected volume.");
+        Require(label.ToString() == Label && format.ToString() == "FAT", "Unexpected volume.");
         int bank = Decode(serial);
         if (bank != Backup)
             Require((flags & 0x80000) == 0, "Windows reports write protection. Re-enter restore mode.");
@@ -100,6 +110,8 @@ internal static class PakFiles
 
     internal static string Save(string parent, string prefix, int first, int count, Func<int, byte[]> load)
     {
+        Require(first >= 0 && first < Count && count > 0 && count <= Count - first,
+                "Invalid backup range.");
         string folder = Path.Combine(parent, prefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")
             + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
         Directory.CreateDirectory(folder);
@@ -117,6 +129,13 @@ internal static class PakFiles
             Require(Read(path).SequenceEqual(bytes), "Backup readback failed for " + Name(i));
             manifest.AppendLine(Hash(bytes) + "  " + Name(i));
         }
+#if CPAK_V02
+        // This protocol accepts only the standard generation-1 layout.
+        string layout = "CPAK2040 v0.2\r\nGeneration=1\r\nMasks=FF,FF,FF,FF,FF\r\n" +
+            "UnitBytes=32768\r\nCompatibility=P09\r\nFirst=" + Name(first) +
+            "\r\nFiles=" + count + "\r\n";
+        File.WriteAllText(Path.Combine(folder, "LAYOUT.txt"), layout, Encoding.ASCII);
+#endif
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS.txt"), manifest.ToString(), Encoding.ASCII);
         return folder;
     }

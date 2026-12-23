@@ -1,10 +1,11 @@
 # CPAK2040
 
-**v0.2 design** · [45-bank specification](docs/v0.2/README.md) · [Development phases and acceptance tests](docs/v0.2/roadmap.md)
+**v0.2 standalone development build** · [45-pack setup and tests](docs/v0.2/phase-3.md) · [Specification](docs/v0.2/README.md) · [Roadmap](docs/v0.2/roadmap.md)
 
-The planned design reserves P09 in every folder for a standard 32 KiB
-Controller Pak. Four short clicks will select it. The current 40-bank build
-described below still ignores four clicks.
+The separate v0.2 target provides 45 standard packs. Four short clicks
+select P09 in the current folder. First use requires explicit provisioning.
+Back up the 40-pack device before changing layouts. Both builds are for a
+standalone Pico only. Keep USB disconnected from the controller.
 
 > **40-bank standalone development build** for the original non-W Pico.
 > This build supports BOOTSEL navigation, LED identification, saved selection

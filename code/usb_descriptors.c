@@ -185,8 +185,13 @@ char const* string_desc_arr [] =
 {
   (const char[]) { 0x09, 0x04 }, // 0: is supported language is English (0x0409)
   "TinyUSB",                     // 1: Manufacturer
+#ifdef CPAK_V02
+  "CPAK2040 v0.2",
+  "CPAK2040-V02-45",
+#else
   "TinyUSB Device",              // 2: Product
   "RPI-RP2",                     // 3: MSC Interface
+#endif
 };
 
 static uint16_t _desc_str[32];

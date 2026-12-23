@@ -12,18 +12,21 @@
 
 // Standalone development target. Core 1 stays parked in ROM.
 // See docs/upstream-bus.c.txt for the original GPIO loop and pin map.
+#ifndef CPAK_V02
 #include "session.h"
+#endif
 #include "volume.h"
 #include "tusb.h"
 
 #define LED_INT 25
 #define FLASH_CS_PIN 1
+static Volume usb;
+#ifndef CPAK_V02
 _Static_assert(PICO_FLASH_SIZE_BYTES == FLASH_BYTES &&
                FLASH_SECTOR_SIZE == SECTOR && FLASH_PAGE_SIZE == PAGE_BYTES,
                "original 2 MiB Pico required");
 
 static Session session;
-static Volume usb;
 static Led led;
 static bool fault;
 
@@ -47,6 +50,7 @@ bool store_bank(unsigned bank, const uint8_t *image) {
     uint32_t offset;
     return bank_offset(bank,&offset) && program(offset,image,PAK_SIZE);
 }
+#endif
 
 // Very funny function to get the state of the bootsel button.
 // Needs to be in RAM.
@@ -78,7 +82,7 @@ uint32_t __no_inline_not_in_flash_func( getBootSelButton() ) {
 }
 
 
-static uint32_t millis_now(void) {
+uint32_t millis_now(void) {
     return (uint32_t)to_ms_since_boot(get_absolute_time());
 }
 
@@ -87,19 +91,15 @@ Volume *usb_volume(void) {
 }
 
 void tud_mount_cb(void) {
-    // A second configuration after a USB reset cannot resume a partial image.
-    if (usb.writable && usb.covered && !usb.committed) usb.failed = true;
+    volume_reconfigured(&usb);
 }
 
 void tud_umount_cb(void) {
     usb.ejected = true;
 }
 
-static void enter_usb(Action mode) {
-    if (!mount_volume(&usb, mode == RESTORE, session.choice.bank)) {
-        fault = true;
-        return;
-    }
+void enter_usb(Action mode, unsigned target) {
+    if (!mount_volume(&usb, mode == RESTORE, target)) return;
     gpio_put(LED_INT,false);
     board_init();
     tusb_init();
@@ -118,6 +118,7 @@ static void enter_usb(Action mode) {
     }
 }
 
+#ifndef CPAK_V02
 int main(void) {
     set_sys_clock_khz(250000, true);
     gpio_init(LED_INT);
@@ -136,7 +137,10 @@ int main(void) {
         Action a = sample(&button,down,now);
         if (a) request(&session,a);
         Action completed = advance(&session,now,flash_at);
-        if (completed == BACKUP || completed == RESTORE) enter_usb(completed);
+        if (completed == BACKUP || completed == RESTORE) {
+            enter_usb(completed,choice->bank);
+            fault = true;
+        }
         else if (completed) indicate(&led,choice->bank,completed,now);
         // Avoid interrupting an observed press with a metadata erase.
         if (!down && !button.down && !button.count && due(choice,now)) {
@@ -150,3 +154,4 @@ int main(void) {
         gpio_put(LED_INT,light(&led,fault || session.dirty,now));
     }
 }
+#endif

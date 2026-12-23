@@ -1,7 +1,7 @@
 # Forty-bank standalone development guide
 
-This guide applies to the current 40-bank build. For the planned 45-bank design,
-see the [v0.2 specification](v0.2/README.md) and [roadmap](v0.2/roadmap.md).
+This guide applies to the 40-bank build. For the separate 45-bank firmware,
+see the [v0.2 setup and tests](v0.2/phase-3.md) and [roadmap](v0.2/roadmap.md).
 
 Only for a fresh, standalone 2 MiB RP2040 Pico with GPIO25 LED. **Never connect USB while inserted in or powered by a controller.** This build leaves core 1 parked and does not serve console reads or writes. Never interrupt a save or flash operation. No power-loss atomicity is promised.
 

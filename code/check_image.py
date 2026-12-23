@@ -41,4 +41,7 @@ def verify(elf, uf2, *, limit=LIMIT):
           f"UF2 [{min(pages):#x}, {max(pages)+256:#x}), limit {limit:#x}")
 
 if __name__ == "__main__":
-    verify(*(Path(name).read_bytes() for name in sys.argv[1:]))
+    if len(sys.argv) not in (3, 4):
+        sys.exit("usage: check_image.py firmware.elf firmware.uf2 [reserved-offset]")
+    limit = BASE + int(sys.argv[3], 0) if len(sys.argv) == 4 else LIMIT
+    verify(Path(sys.argv[1]).read_bytes(), Path(sys.argv[2]).read_bytes(), limit=limit)

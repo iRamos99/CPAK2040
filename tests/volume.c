@@ -2,41 +2,53 @@
 #include <stdio.h>
 #include "volume.h"
 
+#ifdef CPAK_V02
+enum { TEST_BASE = 0x98000, EXPECTED_BLOCKS = 2887, EXPECTED_FAT = 3 };
+#define IMAGE ".build/backup45.img"
+#else
+enum { TEST_BASE = 0xC0000, EXPECTED_BLOCKS = 2566, EXPECTED_FAT = 2 };
+#define IMAGE ".build/backup.img"
+#endif
+
 static Volume v;
-static uint8_t flash[FLASH_BYTES], disk[(HEADER+BANKS*BLOCKS)*BLOCK], root[BLOCK];
+static uint8_t flash[FLASH_BYTES], disk[(HEADER+FILE_COUNT*BLOCKS)*BLOCK], root[BLOCK];
 static unsigned writes, target;
 const uint8_t *flash_at(uint32_t offset) {
-    assert(offset >= PAK_BASE && offset < FLASH_BYTES);
+    assert(offset >= TEST_BASE && offset < FLASH_BYTES);
     return flash+offset;
 }
 bool store_bank(unsigned bank, const uint8_t *image) {
     uint32_t off;
-    assert(bank == target && bank_offset(bank,&off));
+    assert(bank == target && bank < FILE_COUNT);
+    off = TEST_BASE + bank*PAK_SIZE;
     ++writes;
     memcpy(flash+off,image,PAK_SIZE);
     return true;
 }
 static void begin(void) {
     assert(mount_volume(&v,true,target));
-    assert(capacity(&v)==2566 && disk_read(&v,ROOT_LBA,0,root,BLOCK));
+    assert(capacity(&v)==EXPECTED_BLOCKS && disk_read(&v,ROOT_LBA,0,root,BLOCK));
+    assert(v.header[39]+256u*v.header[40]==RESTORE_SERIAL+target);
+    assert(disk_read(&v,HEADER,0,root,1) && root[0]==flash[TEST_BASE+target*PAK_SIZE]);
+    assert(disk_read(&v,ROOT_LBA,0,root,BLOCK));
     root[54] = 10;
 }
 int main(void) {
-    for (unsigned i=0;i<BANKS*PAK_SIZE;++i)
-        flash[PAK_BASE+i]=(i/PAK_SIZE*7+i/512+i%251)%256;
-    assert(!mount_volume(&v,true,40));
-    assert(mount_volume(&v,false,0) && capacity(&v)==2566);
-    assert(!disk_write(&v,6,0,root,512));
+    for (unsigned i=0;i<FILE_COUNT*PAK_SIZE;++i)
+        flash[TEST_BASE+i]=(i/PAK_SIZE*7+i/512+i%251)%256;
+    assert(!mount_volume(&v,true,FILE_COUNT));
+    assert(mount_volume(&v,false,0) && capacity(&v)==EXPECTED_BLOCKS);
+    assert(!disk_write(&v,HEADER,0,root,512));
     assert(disk_read(&v,0,0,disk,sizeof disk));
-    assert(!disk_read(&v,2565,511,root,2) && !disk_read(&v,0,512,root,1));
+    assert(!disk_read(&v,EXPECTED_BLOCKS-1,511,root,2) && !disk_read(&v,0,512,root,1));
     assert(!disk_read(&v,UINT32_MAX,0,root,1) && !disk_read(&v,0,0,root,UINT32_MAX));
-    FILE *f=fopen(".build/backup.img","wb");
+    FILE *f=fopen(IMAGE,"wb");
     assert(f && fwrite(disk,1,sizeof disk,f)==sizeof disk && fclose(f)==0);
-    target=18; // F03P03
+    target=2*FILES_PER_FOLDER+2; // F03P03
     begin();
     uint8_t buf[BLOCK];
     assert(disk_read(&v,0,0,buf,BLOCK));
-    assert(buf[19]+256*buf[20]==2566 && buf[22]==2 && buf[17]==48);
+    assert(buf[19]+256*buf[20]==EXPECTED_BLOCKS && buf[22]==EXPECTED_FAT && buf[17]==48);
     buf[37]=1;
     assert(disk_write(&v,0,0,buf,BLOCK));
     assert(disk_read(&v,0,0,buf,BLOCK) && buf[37]==1);
@@ -66,8 +78,8 @@ int main(void) {
     assert(!disk_write(&v,ROOT_LBA,0,dir,sizeof dir));
     assert(!v.failed && !writes && !v.covered);
     assert(disk_read(&v,HEADER,0,buf,BLOCK));
-    assert(!memcmp(buf,flash+PAK_BASE+target*PAK_SIZE,BLOCK));
-    for (unsigned c=18;c<642;++c) {
+    assert(!memcmp(buf,flash+TEST_BASE+target*PAK_SIZE,BLOCK));
+    for (unsigned c=18;c<FILE_COUNT*16+2;++c) {
         const uint8_t *p=v.header+BLOCK+c*3/2;
         assert((((p[0]+p[1]*256)>>((c%2)*4))&4095)==0xff7);
     }
@@ -78,6 +90,11 @@ int main(void) {
     assert(!disk_write(&v,HEADER+BLOCKS,0,disk,1) && !writes);
     begin();
     assert(disk_write(&v,HEADER,0,disk,100));
+    volume_reconfigured(&v);
+    assert(v.failed && !disk_write(&v,HEADER,100,disk,10) && !writes);
+    begin();
+    volume_reconfigured(&v);
+    assert(!v.failed);
     v.ejected = true;
     assert(!disk_write(&v,HEADER,100,disk,10) && !disk_read(&v,0,0,root,1));
     begin();
@@ -94,7 +111,7 @@ int main(void) {
     assert(disk_write(&v,ROOT_LBA,0,v.header+ROOT_LBA*BLOCK,512) && !writes);
     root[60] = 1;
     assert(!disk_write(&v,ROOT_LBA,0,root,512) && !writes);
-    for (target=0;target<BANKS;++target) {
+    for (target=0;target<FILE_COUNT;++target) {
         begin();
         assert(disk_read(&v,ROOT_LBA,0,dir,sizeof dir));
         dir[54]=7;
@@ -110,9 +127,9 @@ int main(void) {
         for (unsigned i=0;i<ROOT_BLOCKS;i++)
             assert(disk_write(&v,ROOT_LBA+i,0,dir+i*BLOCK,BLOCK));
         assert(!disk_write(&v,ROOT_LBA,0,root,512) && writes==target+1);
-        for (unsigned i=0;i<BANKS;++i)
-            assert(!memcmp(flash+PAK_BASE+i*PAK_SIZE,
+        for (unsigned i=0;i<FILE_COUNT;++i)
+            assert(!memcmp(flash+TEST_BASE+i*PAK_SIZE,
                 i<=target ? disk : disk+HEADER*BLOCK+i*PAK_SIZE,PAK_SIZE));
     }
-    puts("PASS disk bounds, write isolation and restore coverage");
+    printf("PASS %u-bank disk bounds, reset, eject, write isolation and restore coverage\n",FILE_COUNT);
 }
