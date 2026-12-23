@@ -1,10 +1,12 @@
-param([switch]$V02)
+param([switch]$V02, [switch]$SideBySide)
 $ErrorActionPreference = 'Stop'
 $defines = @()
+$offline = @()
 $suffix = ''
 if ($V02) {
     $defines = @('/define:CPAK_V02')
     $suffix = '-v02-45'
+    $offline = @('tools\windows\OfflinePack.cs','tools\windows\OfflineWindow.cs')
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location (Join-Path $PSScriptRoot '..\..')
@@ -14,7 +16,14 @@ try {
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     & ".\.build\PakFilesTests$suffix.exe"
     if ($LASTEXITCODE) { throw 'Pack file tests failed' }
-    & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:artifacts\CPAK2040-Pack-Manager$suffix.exe" tools\windows\PakFiles.cs tools\windows\PakManager.cs
+    if ($V02) {
+        & $compiler @defines /nologo /warnaserror /optimize /out:.build\OfflineTests.exe tools\windows\PakFiles.cs tests\OfflineTests.cs @offline
+        if ($LASTEXITCODE) { throw 'Offline compilation failed' }
+        & .\.build\OfflineTests.exe
+        if ($LASTEXITCODE) { throw 'Offline tests failed' }
+        if ($SideBySide) { $suffix += '-phase4.1' }
+    }
+    & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:artifacts\CPAK2040-Pack-Manager$suffix.exe" tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
     if ($LASTEXITCODE) { throw 'Pack Manager compilation failed' }
 } finally {
     Pop-Location

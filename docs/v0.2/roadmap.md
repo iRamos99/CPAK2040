@@ -5,7 +5,8 @@
 **Phase 1 PASS** — [host results and reproduction](phase-1-results.md).
 **Phase 2 PASS** — [navigation, metadata and recovery tests](phase-2-results.md).
 **Phase 3 PASS** — [standalone results and Phase 3.1 Windows Event 51 retest](phase-3.md).
-Phases 4–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
+**Phases 4 and 4.1 host checks PASS** - [offline tools and tests](phase-4.md).
+Phases 5–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
 regression baseline. Keep their build artifacts separate from v0.2 builds.
 No device operation, release or push is part of Phases 1–2.
 

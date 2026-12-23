@@ -33,6 +33,7 @@ subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V0
                 "code/volume.c","code/device45.c","tests/device45.c","-o",device45],check=True)
 subprocess.run([device45],check=True)
 subprocess.run([sys.executable,"tests/fat.py"],check=True)
+subprocess.run([sys.executable,"tests/offline.py"],check=True)
 
 from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path("tools").resolve()))

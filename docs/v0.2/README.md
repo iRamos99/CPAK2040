@@ -1,5 +1,7 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
+[Phase 4.1 Pack Manager and offline tools](phase-4.md) inspect backups, copy individual notes and preview consolidation.
+
 **Status — Phase 3 standalone acceptance passed. Four Phase 3.1 restores passed without Event 51.** Read
 the [first-use procedure and measurements](phase-3.md) before flashing.
 See the [layout tests](phase-1-results.md)
