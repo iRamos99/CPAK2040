@@ -87,6 +87,16 @@ internal static class OfflineTests
         var source=new OfflinePack("F01P01",raw);
         Check(source.Used==3 && source.Notes[0].Title=="ABC0.A");
         Check(source.Notes[0].Encode().SequenceEqual(note1.Encode()));
+        var left=new Side {File=new PackFile("F01P01.MPK",raw)};
+        var right=new Side {File=new PackFile("right.mpk",blank)};
+        var moving=Desk.Simulate(left,right,source.Notes.ToArray(),true,n=>DialogResult.Cancel);
+        Check(new OfflinePack("source",moving[left.File]).Used==0);
+        Check(new OfflinePack("dest",moving[right.File]).Used==3);
+        Check(left.File.Read(0).Used==3 && right.File.Read(0).Used==0);
+        right.File.Current=moving[right.File];
+        foreach(var result in new[]{DialogResult.No,DialogResult.Cancel})
+            Check(Desk.Simulate(right,left,new[]{note1},true,n=>result).Count==0);
+        Check(Desk.Simulate(right,left,new[]{note1},true,n=>DialogResult.Yes).Count==2);
         var encoded=note1.Encode();
         encoded[80]^=1;
         Reject(()=>PakNote.DecodeFile(encoded));

@@ -108,6 +108,22 @@ internal sealed class OfflinePack
             PakFiles.Require(used.Contains(p) || Word(256+2*p)==3,"Orphan or invalid page "+p+".");
     }
 
+    internal byte[] Remove(PakNote note)
+    {
+        var old=Notes.Single(n=>n.Key==note.Key);
+        byte[] result=(byte[])image.Clone();
+        Array.Clear(result,768+(old.Slot-1)*32,32);
+        for(int page=old.Entry[7];page!=1;page=Word(256+page*2))
+        {
+            result[257+page*2]=3;
+            Array.Clear(result,page*256,256);
+        }
+        result[257]=Sum(result);
+        Buffer.BlockCopy(result,256,result,512,256);
+        new OfflinePack(Name,result);
+        return result;
+    }
+
     internal byte[] Insert(PakNote note)
     {
         PakFiles.Require(!Notes.Any(n=>n.Key==note.Key),"Duplicate note identity.");

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -38,7 +38,11 @@ internal sealed partial class Desk
     }
     void Stage(PackFile file,byte[] next)
     {
-        file.Current=next;
+        Apply(new Dictionary<PackFile,byte[]> { { file,next } });
+    }
+    void Apply(Dictionary<PackFile,byte[]> edits)
+    {
+        foreach(var change in edits) change.Key.Current=change.Value;
         RefreshAll();
     }
     void Format(Side side)
