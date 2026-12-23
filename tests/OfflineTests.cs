@@ -45,6 +45,15 @@ internal static class OfflineTests
         string folder=PakFiles.Save(Path.GetFullPath(".build"),"DeskTest",0,45,i=>blank);
         var backup=new Collection45(folder);
         Check(backup.Trusted && backup.Files.Count==45);
+        var folder1=backup.Files.Take(9).ToArray();
+        Check(Desk.CheckGroup(folder1,4,4).Contains("498 pages"));
+        Reject(()=>Desk.CheckGroup(folder1,5,4));
+        Reject(()=>Desk.CheckGroup(folder1,0,5));
+        folder1[1].Locked=true;
+        Reject(()=>Desk.CheckGroup(folder1,0,2));
+        Check(Desk.Consolidate(backup,folder1[0],0,0,"").Contains("F01P02 locked"));
+        Reject(()=>Desk.Consolidate(backup,folder1[8],0,0,""));
+        folder1[1].Locked=false;
         string member=backup.Files[0].PathName;
         byte[] formatted=PackFile.Format();
         Check(new OfflinePack("New",formatted).Notes.Count==0);

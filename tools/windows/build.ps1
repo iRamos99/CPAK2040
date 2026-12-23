@@ -6,7 +6,7 @@ $suffix = ''
 if ($V02) {
     $defines = @('/define:CPAK_V02')
     $suffix = '-v02-45'
-    $offline = @('tools\windows\OfflinePack.cs','tools\windows\OfflineWindow.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs')
+    $offline = @('tools\windows\OfflinePack.cs','tools\windows\OfflineWindow.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs')
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location (Join-Path $PSScriptRoot '..\..')
