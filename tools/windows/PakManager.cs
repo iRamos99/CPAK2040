@@ -17,10 +17,14 @@ internal sealed class PakManager : Form
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+#if CPAK_V02
+        Application.Run(new Desk());
+#else
         Application.Run(new PakManager());
+#endif
     }
 
-    PakManager()
+    internal PakManager()
     {
         Text = "CPAK2040  |  Pack Manager " + PakFiles.Version;
         Font = new Font("Segoe UI", 10);

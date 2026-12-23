@@ -42,6 +42,24 @@ internal static class OfflineTests
             blank[pos+1]=113;
             for(int i=5;i<128;i++) blank[pos+2*i+1]=3;
         }
+        string folder=PakFiles.Save(Path.GetFullPath(".build"),"DeskTest",0,45,i=>blank);
+        var backup=new Collection45(folder);
+        Check(backup.Trusted && backup.Files.Count==45);
+        File.WriteAllText(backup.ManifestPath,"bad");
+        Check(!new Collection45(folder).Trusted);
+        File.WriteAllBytes(backup.ManifestPath,backup.Manifest);
+        File.WriteAllText(backup.LayoutPath,"bad");
+        Check(!new Collection45(folder).Trusted);
+        File.WriteAllBytes(backup.LayoutPath,backup.Layout);
+        using(var desk=new Desk())
+        {
+            desk.Open(true,folder);
+            Check(desk.Backup.Trusted && desk.LeftPane.File.Name=="F01P01");
+        }
+        foreach(var file in backup.Files) File.Delete(file.PathName);
+        File.Delete(backup.ManifestPath);
+        File.Delete(backup.LayoutPath);
+        Directory.Delete(folder);
         var empty=new OfflinePack("F01P02",blank);
         var protectedPack=new OfflinePack("F01P09",blank);
         var other=new OfflinePack("F02P01",blank);

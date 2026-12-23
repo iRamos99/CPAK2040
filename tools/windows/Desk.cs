@@ -1,0 +1,209 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using System.Collections.Generic;
+
+internal sealed class PackTile : Button
+{
+    internal bool Chosen;
+    internal PackFile File;
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if(File==null) return;
+        OfflinePack p;
+        string status=File.Describe(0,out p);
+        var g=e.Graphics;
+        int w=Width-12;
+        bool compat=File.Name.EndsWith("P09");
+        g.Clear(Chosen ? Color.FromArgb(213,236,255) : compat ? Color.Lavender : Color.White);
+        using(var pen=new Pen(Chosen ? Color.RoyalBlue : compat ? Color.MediumPurple : Color.LightGray,Chosen?3:1))
+            g.DrawRectangle(pen,1,1,Width-3,Height-3);
+        TextRenderer.DrawText(g,File.Name.Substring(3)+(File.Locked?" L":"")+(File.Changed?"*":""),Font,
+            new Rectangle(1,2,Width-2,Height/2-1),Color.FromArgb(24,53,68),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+        string label=p==null ? (status=="Erased"?"Blank":"Check") : p.Notes.Count==16 ? "16/16" : p.Used+"/123";
+        TextRenderer.DrawText(g,label,Font,new Rectangle(0,Height/2-3,Width,Height/2-5),Color.DimGray,
+            TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+        g.FillRectangle(Brushes.Gainsboro,6,Height-9,w,4);
+        if(p==null) g.FillRectangle(status=="Erased"?Brushes.Gray:Brushes.DarkOrange,6,Height-9,w,4);
+        else g.FillRectangle(p.Notes.Count==16 || p.Used==123 ? Brushes.Firebrick : p.Used>=100 ? Brushes.Goldenrod : Brushes.SeaGreen,
+            6,Height-9,p.Notes.Count==16 ? w : w*p.Used/123,4);
+        if(Focused) ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+    }
+}
+
+internal sealed class Side
+{
+    internal PackFile File;
+    internal int Index;
+    internal readonly ListView Notes=Grid(true,"Slot","Note","Game / company","Pages");
+    internal readonly Label Info=new Label { Dock=DockStyle.Fill,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft };
+    internal readonly FlowLayoutPanel Buttons=new FlowLayoutPanel { Dock=DockStyle.Fill };
+    internal readonly ComboBox Controller=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=122,Visible=false };
+    internal static ListView Grid(bool multi,params string[] titles)
+    {
+        var grid=new ListView { Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=multi,
+            HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable };
+        foreach(string title in titles) grid.Columns.Add(title);
+        grid.Resize+=delegate {
+            int n=grid.ClientSize.Width-25;
+            for(int i=0;i<titles.Length;i++) grid.Columns[i].Width=Math.Max(40,n*(multi ? new[]{11,39,34,16}:new[]{55,16,29})[i]/100);
+        };
+        return grid;
+    }
+    internal void ShowPack()
+    {
+        Notes.Items.Clear();
+        if(File==null) { Info.Text="Select a pack above."; return; }
+        OfflinePack p;
+        string state=File.Describe(Index,out p);
+        Info.Text=File.Name+"   "+state+(p==null?"":"   "+(123-p.Used)+" pages free   "+p.Notes.Count+"/16 notes");
+        if(p!=null) foreach(var n in p.Notes)
+            Notes.Items.Add(new ListViewItem(new[]{n.Slot.ToString("00"),n.Title,n.Game,n.Pages.ToString()}) {Tag=n});
+    }
+}
+
+internal sealed partial class Desk : Form
+{
+    internal readonly Side LeftPane=new Side(), RightPane=new Side();
+    internal Collection45 Backup;
+    readonly FlowLayoutPanel toolbar=Bar(), layoutTools=Bar(), browserTools=Bar();
+    readonly ListView browser=Side.Grid(false,"Local file","Size","Status");
+    readonly Label status=new Label { Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft };
+    readonly Label leftPath=PathLabel("Open a CPAK2040 backup"), rightPath=PathLabel("Open a local folder");
+    readonly PackTile[] tiles=new PackTile[45];
+
+    string directory;
+    static readonly Color Ink=Color.FromArgb(20,64,76);
+    static Label PathLabel(string text) { return new Label { Text=text,ForeColor=Ink,Dock=DockStyle.Fill,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft }; }
+    static FlowLayoutPanel Bar() { return new FlowLayoutPanel { Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true }; }
+    static TableLayoutPanel Rows(params int[] heights)
+    {
+        var table=new TableLayoutPanel { Dock=DockStyle.Fill,Margin=Padding.Empty,RowCount=heights.Length,ColumnCount=1 };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        foreach(int h in heights) table.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,-h));
+        return table;
+    }
+    internal Desk()
+    {
+        Text="CPAK2040   /   Pack Manager 4.2   •   v0.2";
+        Font=new Font("Segoe UI",9);
+        BackColor=Color.FromArgb(242,246,248);
+        Size=new Size(1300,840);
+        MinimumSize=new Size(1160,740);
+        StartPosition=FormStartPosition.CenterScreen;
+        Padding=new Padding(12);
+        var frame=Rows(46,-100,32);
+        Controls.Add(frame);
+        frame.Controls.Add(toolbar,0,0);
+        var panes=new TableLayoutPanel { ColumnCount=2,RowCount=1,Dock=DockStyle.Fill };
+        panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,53));
+        panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,47));
+        frame.Controls.Add(panes,0,1);
+        frame.Controls.Add(status,0,2);
+        Add(toolbar,"Device / USB...",delegate { using(var dialog=new PakManager()) dialog.ShowDialog(this); });
+        Add(toolbar,"Open backup...",delegate { Choose(true); });
+        Add(toolbar,"Open local folder...",delegate { Choose(false); });
+        var map=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=10,RowCount=5 };
+        map.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,40));
+        for(int i=0;i<9;i++) map.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/9));
+        for(int f=0;f<5;f++)
+        {
+            map.RowStyles.Add(new RowStyle(SizeType.Percent,20));
+            map.Controls.Add(PathLabel("F0"+(f+1)),0,f);
+            for(int j=0;j<9;j++)
+            {
+                int k=f*9+j;
+                var tile=tiles[k]=new PackTile { Dock=DockStyle.Fill,Enabled=false,Font=new Font("Segoe UI",8),
+                    Margin=new Padding(j==8?6:1,2,1,2),AccessibleName=PakFiles.Name(k) };
+                map.Controls.Add(tile,j+1,f);
+                tile.Click+=delegate { LeftPane.File=tile.File; RefreshAll(); };
+            }
+        }
+        panes.Controls.Add(Pane(LeftPane,leftPath,map,layoutTools),0,0);
+        panes.Controls.Add(Pane(RightPane,rightPath,browser,browserTools),1,0);
+        browser.SelectedIndexChanged+=delegate {
+            RightPane.File=browser.SelectedItems.Count==1 ? (PackFile)browser.SelectedItems[0].Tag : null;
+            RightPane.Index=0;
+            RefreshAll();
+        };
+        browserTools.Controls.Add(RightPane.Controller);
+        Setup();
+        RefreshAll();
+    }
+    Control Pane(Side pane,Label path,Control top,FlowLayoutPanel tools)
+    {
+        var rows=Rows(30,-56,43,42,-44,81);
+        rows.Padding=new Padding(5);
+        rows.BackColor=Color.White;
+        rows.Margin=new Padding(4);
+        Control[] parts={path,top,tools,pane.Info,pane.Notes,pane.Buttons};
+        for(int i=0;i<parts.Length;i++) rows.Controls.Add(parts[i],0,i);
+        return rows;
+    }
+    void Run(Action action)
+    {
+        try { action(); }
+        catch(Exception e) { MessageBox.Show(this,e.Message,"Pack Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+    }
+    Button Add(FlowLayoutPanel bar,string label,Action action)
+    {
+        var b=new Button { Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
+            Padding=new Padding(5,3,5,3),FlatStyle=FlatStyle.Flat,BackColor=Ink,ForeColor=Color.White };
+        b.Click+=delegate { Run(action); };
+        bar.Controls.Add(b);
+        return b;
+    }
+    void Choose(bool left)
+    {
+        using(var d=new FolderBrowserDialog { Description=left?"CPAK2040 backup with layout and hashes":"Local MPK directory" })
+            if(d.ShowDialog(this)==DialogResult.OK) Open(left,d.SelectedPath);
+    }
+    internal void Open(bool left,string path)
+    {
+        OfflinePack.Local(path);
+        path=Path.GetFullPath(path);
+        if(left)
+        {
+            var backup=new Collection45(path);
+            Backup=backup;
+            leftPath.Text="CPAK2040    "+path;
+            LeftPane.File=backup.Files[0];
+        }
+        else
+        {
+            var files=Directory.GetFiles(path,"*.mpk").Where(f=>Path.GetExtension(f).Equals(".mpk",StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f=>f).Select(f=>new PackFile(f)).ToArray();
+            directory=path;
+            rightPath.Text="LOCAL    "+directory;
+            browser.Items.Clear();
+            foreach(var f in files) browser.Items.Add(new ListViewItem(new[]{Path.GetFileName(f.PathName),
+                f.Current==null?"-":(f.Current.Length/1024)+" KiB",""}) { Tag=f });
+            if(files.Length>0) browser.Items[0].Selected=true;
+        }
+        RefreshAll();
+    }
+    void RefreshAll()
+    {
+        if(Backup!=null) for(int k=0;k<45;k++) {
+            var t=tiles[k];
+            t.File=Backup.Files[k]; t.Enabled=true;
+            t.Chosen=t.File==LeftPane.File;
+            t.Invalidate();
+        }
+        foreach(ListViewItem row in browser.Items)
+        {
+            OfflinePack p;
+            var file=(PackFile)row.Tag;
+            row.SubItems[2].Text=file.Describe(0,out p);
+        }
+        LeftPane.ShowPack(); RightPane.ShowPack();
+        status.Text=Backup==null?"Offline   •   No backup open":Backup.Trusted?"Verified backup   •   45 standard packs   •   Purple = P09":
+            "Recovery only   •   "+Backup.Error;
+        Updated();
+    }
+    partial void Setup();
+    partial void Updated();
+}
