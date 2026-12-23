@@ -103,15 +103,21 @@ void enter_usb(Action mode, unsigned target) {
     gpio_put(LED_INT,false);
     board_init();
     tusb_init();
+#ifndef CPAK_V02
     bool resetting = false;
     uint32_t done = 0;
+#endif
     while (true) {
         tud_task();
+#ifdef CPAK_V02
+        if (restore_reset_due(millis_now())) {
+#else
         if (usb.committed && !resetting) {
             done = millis_now();
             resetting = true;
         }
         if (resetting && millis_now() - done >= 500) {
+#endif
             watchdog_reboot(0,0,1);
             while (true) tight_loop_contents();
         }

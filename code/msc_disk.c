@@ -62,6 +62,34 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power, bool start, bool eject) {
     return !start || !usb_volume()->ejected;
 }
 
+#ifdef CPAK_V02
+extern uint32_t millis_now(void);
+static bool status_sent, reading;
+static uint32_t last_status;
+
+bool restore_reset_due(uint32_t now) {
+    return usb_volume()->committed && status_sent && !reading && now - last_status >= 500;
+}
+
+// TinyUSB calls this after the host receives the command status wrapper.
+void tud_msc_write10_complete_cb(uint8_t lun) {
+    if (!lun && usb_volume()->committed) {
+        last_status = millis_now();
+        status_sent = true;
+    }
+}
+
+void tud_msc_read10_complete_cb(uint8_t lun) {
+    // Reads must finish, but polling must not postpone reset indefinitely.
+    if (!lun) reading = false;
+}
+
+bool tud_msc_is_writable_cb(uint8_t lun) {
+    Volume *v = usb_volume();
+    // TinyUSB gates the entire WRITE10 here. disk_write checks each LBA.
+    return !lun && v->writable && !v->ejected && !v->failed;
+}
+#else
 // TinyUSB checks writability again before every sector of one WRITE10.
 static bool finishing_directory;
 
@@ -76,15 +104,25 @@ void tud_msc_write10_complete_cb(uint8_t lun) {
     finishing_directory = false;
 }
 
+#endif
+
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buf, uint32_t n) {
+#ifdef CPAK_V02
+    if (!lun) reading = true;
+#endif
     if (!lun && disk_read(usb_volume(),lba,offset,buf,n)) return (int32_t)n;
     tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x21,0);
     return -1;
 }
 
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buf, uint32_t n) {
+#ifdef CPAK_V02
+    if (!lun) status_sent = false;
+#endif
     if (!lun && disk_write(usb_volume(),lba,offset,buf,n)) {
+#ifndef CPAK_V02
         finishing_directory = usb_volume()->committed;
+#endif
         return (int32_t)n;
     }
     tud_msc_set_sense(lun,SCSI_SENSE_DATA_PROTECT,0x27,0);

@@ -156,11 +156,27 @@ static bool directory_write(Volume *v, unsigned lba, const uint8_t *in, unsigned
 bool disk_write(Volume *v, uint32_t lba, uint32_t offset, const uint8_t *in, uint32_t n) {
     if (!v->writable || v->failed) return false;
     if (!valid(v,lba,offset,n)) goto reject;
+#ifdef CPAK_V02
+    // Once flash is verified, service only root replays and MEMPAK's
+    // case/time fields in RAM. Never re-enter staging or store_bank.
+    if (v->committed) {
+        if (lba < ROOT_LBA || lba >= HEADER || offset || n % BLOCK ||
+            n > (HEADER - lba) * BLOCK) return false;
+        uint8_t *old = v->header + lba * BLOCK;
+        if (lba != ROOT_LBA) return !memcmp(old,in,n);
+        if (memcmp(old,in,44) || memcmp(old+52,in+52,2) ||
+            memcmp(old+58,in+58,n-58)) return false;
+        memcpy(old+44,in+44,8);
+        memcpy(old+54,in+54,4);
+        return true;
+    }
+#else
     // TinyUSB delivers a multi-sector WRITE10 one sector at a time. Allow
     // unchanged trailing directory sectors while waiting for the reset.
     if (v->committed)
         return lba > ROOT_LBA && lba < HEADER && !offset && n == BLOCK &&
                !memcmp(v->header+lba*BLOCK,in,BLOCK);
+#endif
     if (lba < v->data) {
         uint8_t *old = v->header + lba * BLOCK + offset;
         if (n > (v->data - lba) * BLOCK - offset) goto reject;

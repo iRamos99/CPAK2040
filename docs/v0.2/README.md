@@ -1,6 +1,6 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
-**Status — Phase 3 standalone acceptance passed. Windows Event 51 remains open.** Read
+**Status — Phase 3 standalone acceptance passed. Four Phase 3.1 restores passed without Event 51.** Read
 the [first-use procedure and measurements](phase-3.md) before flashing.
 See the [layout tests](phase-1-results.md)
 and [navigation and persistence results](phase-2-results.md).

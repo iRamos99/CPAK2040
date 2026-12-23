@@ -126,7 +126,26 @@ int main(void) {
         dir[54]=10;
         for (unsigned i=0;i<ROOT_BLOCKS;i++)
             assert(disk_write(&v,ROOT_LBA+i,0,dir+i*BLOCK,BLOCK));
+#ifdef CPAK_V02
+        // Windows can flush the three root sectors again after the commit.
+        assert(disk_write(&v,ROOT_LBA,0,dir,sizeof dir));
+        dir[54]++;
+        for (unsigned i=0;i<ROOT_BLOCKS;i++)
+            assert(disk_write(&v,ROOT_LBA+i,0,dir+i*BLOCK,BLOCK));
+        assert(!disk_write(&v,HEADER,0,disk,BLOCK));
+        assert(!disk_write(&v,ROOT_LBA,0,dir,BLOCK-1));
+        assert(!disk_write(&v,ROOT_LBA,0,dir,sizeof dir+BLOCK));
+        assert(!disk_write(&v,1,0,dir,BLOCK));
+        for (unsigned i=0;i<64;i++) {
+            if ((i>=44 && i<52) || (i>=54 && i<58)) continue;
+            dir[i]^=1;
+            assert(!disk_write(&v,ROOT_LBA,0,dir,BLOCK));
+            dir[i]^=1;
+        }
+        assert(writes==target+1);
+#else
         assert(!disk_write(&v,ROOT_LBA,0,root,512) && writes==target+1);
+#endif
         for (unsigned i=0;i<FILE_COUNT;++i)
             assert(!memcmp(flash+TEST_BASE+i*PAK_SIZE,
                 i<=target ? disk : disk+HEADER*BLOCK+i*PAK_SIZE,PAK_SIZE));

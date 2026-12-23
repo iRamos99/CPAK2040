@@ -1,9 +1,64 @@
 # Phase 3 — Standalone 45-pack Pico and Windows Pack Manager
 
-**Software and standalone acceptance PASS. Windows Event 51 remains open.** Base revision
+**Software and standalone acceptance PASS. Four Phase 3.1 restores passed without Event 51.** Base revision
 `2f7c2daf0d13f354ee25280700692bbacf346714` on `45-banks-configurable`.
 The original non-W 2 MiB Pico runs at 250 MHz with GPIO25 for the LED.
 Core 1 stays parked. No N64 bus service or expanded pack sizes are enabled.
+
+## Phase 3.1 Windows restore follow-up
+
+Base commit b53f8b0. Host tests and target build **PASS**. Physical restores **PASS**.
+The user observed F05/P09 retained across the update. On 2026-12-22 the
+four safety copies matched the hash-verified pre-update baseline. Final
+backup-mode readback matched these source files byte for byte.
+
+| Local safety copy time | Target | Source |
+|---|---|---|
+| 19:40:18 | F01/P09 | file_4.mpk |
+| 19:42:59 | F01/P01 | file_2.mpk |
+| 19:44:22 | F03/P05 | file_5.mpk |
+| 19:45:45 | F05/P09 | file_1.mpk |
+
+All 45 files were 32,768 bytes. The other 41 were unchanged. Windows
+recorded no new Disk 51 through 19:46:46 (last warning at 17:35:35).
+The four restores passed on this setup. A complete power cycle before
+the final readback has not yet been confirmed.
+
+The five original events reported
+WRITE(10) at LBA 4 for three sectors, with DATA PROTECT, ASC/ASCQ 27/00.
+This matches the entire root directory. The log does not contain the
+payload or identify the exact command boundary at which rejection occurred.
+
+A host regression reproduced rejection of a second root flush after a
+successful restore. On v0.2 only, the MSC gate now lets the volume inspect
+subsequent writes. After commit it accepts only complete root sectors
+identical to the RAM header except for MEMPAK case and time fields
+(bytes 44 through 51 and 54 through 57 in the first sector). No MPK,
+allocation, name, size, attribute or other entry can change. No second
+flash commit is possible through this path. Legacy behavior is unchanged.
+
+The 500 ms delay starts again after each WRITE(10) status completion.
+Read data callbacks inhibit reset through read status completion. A lost
+write status can leave the device waiting for completion. The callbacks
+cannot observe a command before TinyUSB delivers its first data chunk.
+This is a quiet interval, not a host eject guarantee.
+
+Run the standalone build and tests below. The new native MSC test uses
+a TinyUSB stub for callbacks. The original 40-pack target also rebuilt.
+The v0.2 ELF ends at 0x100089F8 (35,320 firmware bytes). The 70,656-byte
+UF2 programs [0x10000000, 0x10008A00), below 0x10095000. Estimated static
+SRAM including stacks is 148,280 of 270,336 bytes. BOOTSEL sampling is
+at 0x20007620 and flash erase/program at 0x20008200 and 0x20008280.
+The staged candidate is `artifacts/CPAK2040-v02-45-phase3.1-dev.uf2`
+with SHA-256 `D871278590C0A24F759F01657E5B85FE10B280D24687CD589E760B01DD39D635`.
+
+On the already provisioned test Pico, use only the standalone candidate
+after backup and approval. Do not provision again. Record the start time,
+restore a different disposable pattern with Pack Manager and check the
+System log for Disk 51 during each restore. Confirm automatic reboot,
+readback and unchanged neighbors against the immediately preceding backup.
+Repeat the edge, middle and P09 cases and cold-start checks below. Report
+Windows errors separately even if every byte matches.
 
 ## First use on the approved test Pico
 

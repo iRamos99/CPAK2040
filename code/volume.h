@@ -25,6 +25,10 @@ typedef struct {
     bool writable, failed, committed, ejected;
 } Volume;
 
+#ifdef CPAK_V02
+bool restore_reset_due(uint32_t now);
+#endif
+
 // Backend offsets are relative to the beginning of flash.
 const uint8_t *flash_at(uint32_t offset);
 bool store_bank(unsigned bank, const uint8_t *image);

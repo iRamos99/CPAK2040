@@ -22,6 +22,11 @@ volume45 = out / ("volume45.exe" if os.name == "nt" else "volume45")
 subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V02",
                 "code/layout.c","code/volume.c","tests/volume.c","-o",volume45],check=True)
 subprocess.run([volume45],check=True)
+msc = out / ("msc.exe" if os.name == "nt" else "msc")
+subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Itests/usb_stub","-Icode",
+                "-DCPAK_V02","code/layout.c","code/volume.c","code/msc_disk.c",
+                "tests/msc.c","-o",msc],check=True)
+subprocess.run([msc],check=True)
 device45 = out / ("device45.exe" if os.name == "nt" else "device45")
 subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V02",
                 "code/layout.c","code/config.c","code/navigation.c","code/pak.c",
