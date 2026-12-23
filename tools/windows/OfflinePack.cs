@@ -146,13 +146,13 @@ internal sealed class OfflinePack
                                  "Choose a local path without links.");
     }
 
-    internal static byte[] Load(string path)
+    internal static byte[] Load(string path,int limit=32768)
     {
         Local(path);
         using (var file=File.OpenRead(path))
         using (var reader=new BinaryReader(file))
         {
-            PakFiles.Require(file.Length<=32768,"File exceeds 32 KiB.");
+            PakFiles.Require(file.Length<=limit,"Unsupported size.");
             return reader.ReadBytes((int)file.Length);
         }
     }
@@ -165,7 +165,7 @@ internal sealed class OfflinePack
             f.Write(bytes,0,bytes.Length);
             f.Flush(true);
         }
-        PakFiles.Require(Load(path).SequenceEqual(bytes),"Output verification failed.");
+        PakFiles.Require(Load(path,bytes.Length).SequenceEqual(bytes),"Output verification failed.");
     }
 
     internal string Preview(IEnumerable<OfflinePack> available, int pages, int slots, string rules)

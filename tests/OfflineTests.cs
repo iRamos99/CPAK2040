@@ -45,6 +45,23 @@ internal static class OfflineTests
         string folder=PakFiles.Save(Path.GetFullPath(".build"),"DeskTest",0,45,i=>blank);
         var backup=new Collection45(folder);
         Check(backup.Trusted && backup.Files.Count==45);
+        string member=backup.Files[0].PathName;
+        byte[] formatted=PackFile.Format();
+        Check(new OfflinePack("New",formatted).Notes.Count==0);
+        byte[] bundle=Enumerable.Range(0,4).SelectMany(i=>PackFile.Format()).ToArray();
+        File.WriteAllBytes(member,bundle);
+        var container=new PackFile(member);
+        Check(container.Count==4 && container.Problem==null);
+        byte[] replaced=container.Replace(2,formatted,bundle);
+        Check(replaced.Take(65536).SequenceEqual(bundle.Take(65536)) &&
+            replaced.Skip(98304).SequenceEqual(bundle.Skip(98304)));
+        bundle[32]^=1;
+        File.WriteAllBytes(member,bundle);
+        Check(new PackFile(member).Problem!=null);
+        File.WriteAllBytes(member,Enumerable.Repeat((byte)255,32768).ToArray());
+        OfflinePack parsed;
+        Check(new PackFile(member).Describe(0,out parsed)=="Erased");
+        File.WriteAllBytes(member,blank);
         File.WriteAllText(backup.ManifestPath,"bad");
         Check(!new Collection45(folder).Trusted);
         File.WriteAllBytes(backup.ManifestPath,backup.Manifest);

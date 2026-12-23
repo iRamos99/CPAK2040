@@ -127,6 +127,7 @@ internal sealed partial class Desk : Form
         browser.SelectedIndexChanged+=delegate {
             RightPane.File=browser.SelectedItems.Count==1 ? (PackFile)browser.SelectedItems[0].Tag : null;
             RightPane.Index=0;
+            RightPane.Controller.SelectedIndex=0;
             RefreshAll();
         };
         browserTools.Controls.Add(RightPane.Controller);
@@ -163,6 +164,7 @@ internal sealed partial class Desk : Form
     }
     internal void Open(bool left,string path)
     {
+        CheckOpen(left,path);
         OfflinePack.Local(path);
         path=Path.GetFullPath(path);
         if(left)
@@ -178,6 +180,7 @@ internal sealed partial class Desk : Form
                 .OrderBy(f=>f).Select(f=>new PackFile(f)).ToArray();
             directory=path;
             rightPath.Text="LOCAL    "+directory;
+            RightPane.File=null;
             browser.Items.Clear();
             foreach(var f in files) browser.Items.Add(new ListViewItem(new[]{Path.GetFileName(f.PathName),
                 f.Current==null?"-":(f.Current.Length/1024)+" KiB",""}) { Tag=f });
@@ -197,7 +200,7 @@ internal sealed partial class Desk : Form
         {
             OfflinePack p;
             var file=(PackFile)row.Tag;
-            row.SubItems[2].Text=file.Describe(0,out p);
+            row.SubItems[2].Text=file.Count==4 ? "4 controllers" : file.Describe(0,out p);
         }
         LeftPane.ShowPack(); RightPane.ShowPack();
         status.Text=Backup==null?"Offline   •   No backup open":Backup.Trusted?"Verified backup   •   45 standard packs   •   Purple = P09":
