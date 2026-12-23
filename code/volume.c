@@ -23,7 +23,84 @@ static void link_cluster(uint8_t *fat, unsigned id, unsigned next) {
     }
 }
 
+#ifdef CPAK_V02
+// The maintenance disk is a different, read-only FAT12 volume. A single
+// cluster holds the report. The rest maps the exact physical flash image.
+enum {
+    SNAP_CLUSTERS = 1 + FLASH_BYTES / (BLOCK * SPC),
+    SNAP_FAT = ((SNAP_CLUSTERS + 2)*3 + 2*BLOCK - 1)/(2*BLOCK),
+    SNAP_ROOT = 1 + SNAP_FAT, SNAP_DATA = SNAP_ROOT + 1,
+    SNAP_BLOCKS = SNAP_DATA + SNAP_CLUSTERS * SPC
+};
+_Static_assert(SNAP_DATA <= (unsigned)HEADER && SNAP_CLUSTERS < 4085 &&
+               FLASH_BYTES % (BLOCK*SPC) == 0, "snapshot FAT12 geometry");
+
+static void word32(uint8_t *p, uint32_t value) {
+    put16(p,value);
+    put16(p+2,value>>16);
+}
+
+static uint32_t crc32_bytes(const uint8_t *bytes, unsigned length) {
+    uint32_t crc=UINT32_MAX;
+    for (unsigned i=0; i<length; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit=0;bit<8;++bit)
+            crc=(crc>>1)^((crc&1u)?0xedb88320u:0u);
+    }
+    return ~crc;
+}
+
+bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const uint8_t *flash) {
+    if (!mount_volume(v,false,selected)) return false;
+    if (!flash || !id || !memcmp(id,"\0\0\0\0\0\0\0\0",8) ||
+        !memcmp(id,"\xff\xff\xff\xff\xff\xff\xff\xff",8)) {
+        v->ejected=true;
+        return false;
+    }
+    v->snapshot=flash;
+    v->data=SNAP_DATA;
+    uint8_t *boot=v->header, *fat=boot+BLOCK, *root=boot+SNAP_ROOT*BLOCK;
+    memset(fat,0,sizeof v->header-BLOCK);
+    put16(boot+17,DIR_PER_BLOCK);
+    put16(boot+19,SNAP_BLOCKS);
+    put16(boot+22,SNAP_FAT);
+    word32(boot+39,0x4401);
+    memcpy(boot+43,"CPAK44READ ",11);
+    memcpy(root,boot+43,11);
+    root[11]=8;
+    link_cluster(fat,0,0xff8);
+    link_cluster(fat,1,0xfff);
+    link_cluster(fat,2,0xfff);
+    for(unsigned c=3;c<=SNAP_CLUSTERS+1;++c)
+        link_cluster(fat,c,c==SNAP_CLUSTERS+1 ? 0xfff : c+1);
+    for(unsigned i=0;i<2;++i) {
+        uint8_t *entry=root+32*(i+1);
+        memcpy(entry,i?"FLASH   BIN":"DEVICE  BIN",11);
+        entry[11]=0x21;
+        put16(entry+24,0x21);
+        put16(entry+26,i+2);
+        word32(entry+28,i?FLASH_BYTES:64);
+    }
+    uint8_t *r=v->image;
+    memcpy(r,"CPAK44A1",8);
+    memcpy(r+8,id,8);
+    word32(r+16,FLASH_BYTES);
+    word32(r+20,UNIT_BASE);
+    word32(r+24,UNIT_BYTES);
+    word32(r+28,TOTAL_UNITS);
+    word32(r+32,1); // standard layout generation
+    word32(r+36,selected);
+    word32(r+40,crc32_bytes(flash,FLASH_BYTES));
+    word32(r+44,1); // capability bitmap: read only
+    word32(r+60,crc32_bytes(r,60));
+    return true;
+}
+#endif
+
 unsigned capacity(const Volume *v) {
+#ifdef CPAK_V02
+    if (v->snapshot) return SNAP_BLOCKS;
+#endif
     (void)v;
     return DISK_BLOCKS;
 }
@@ -97,6 +174,19 @@ bool disk_read(const Volume *v, uint32_t lba, uint32_t offset, void *out, uint32
         if (pos < start) {
             take = start - pos;
             src = v->header + pos;
+#ifdef CPAK_V02
+        } else if (v->snapshot) {
+            unsigned within=pos-start;
+            if(within<SPC*BLOCK) {
+                src=v->image+within;
+                take=SPC*BLOCK-within;
+            } else {
+                within-=SPC*BLOCK;
+                if (within>=FLASH_BYTES) return false;
+                src=v->snapshot+within;
+                take=FLASH_BYTES-within;
+            }
+#endif
         } else if (v->writable && pos - start >= PAK_SIZE) {
             memset(dst,0,n);
             return true;

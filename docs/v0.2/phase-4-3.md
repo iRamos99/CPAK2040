@@ -117,3 +117,10 @@ and return to the first. Inspect the pending count, undo once and check
 the hidden edit. Save, reopen and preview the initial revision. Move the
 external test folders away before restoring. Verify that only the project
 changes and that the previous revision can still be cloned.
+
+## Operator results, December 23
+
+PASS on My Collection for restoring the initial revision, copying notes to
+F01P09 and F01P01, saving and reviewing the change list. Creating MemPack02
+and moving notes into F01P01 also passed. The operator confirmed the revised
+local picker was easy to navigate. Visual cleanup can follow functional testing.

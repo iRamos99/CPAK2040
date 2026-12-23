@@ -118,7 +118,7 @@ static void navigation(void) {
     assert(nav.led.pulses == 3 && nav.led.half == SLOW);
     assert(!poll(false,2000) && boot(4) && nav.choice.bank == 18);
 
-    const char *invalid[] = {"sssss","ssssssssss","sl","ls","ssssl","lll","lls"};
+    const char *invalid[] = {"sssss","ssssssssss","sl","ls","ssssl","llll","lllll","llls","lls"};
     for (unsigned i=0; i<sizeof invalid/sizeof *invalid; ++i) {
         fresh(&standard,1);
         assert(!gesture(invalid[i]) && !poll(false,1000));
@@ -129,6 +129,10 @@ static void navigation(void) {
     assert(!nav_write(&nav,0,0,1,tick) && !nav_request(&nav,COMPAT));
     fresh(&mixed,21);
     assert(gesture("ll") == RESTORE && nav.usb == RESTORE && nav.choice.bank == 21);
+    fresh(&standard,44);
+    assert(gesture("lll") == MAINTENANCE && nav.usb == MAINTENANCE);
+    assert(nav.choice.bank == 44 && !meta && !saves && !loads);
+    assert(!nav_request(&nav,NEXT));
     fresh(&standard,0);
     assert(nav_request(&nav,COMPAT) && nav_request(&nav,RESTORE));
     assert(poll(false,1) == COMPAT && !poll(false,1999) && !nav.usb);

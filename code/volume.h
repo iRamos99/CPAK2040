@@ -23,9 +23,13 @@ typedef struct {
     uint8_t header[HEADER * BLOCK], image[PAK_SIZE], seen[PAK_SIZE / 8];
     unsigned target, data, covered;
     bool writable, failed, committed, ejected;
+#ifdef CPAK_V02
+    const uint8_t *snapshot;
+#endif
 } Volume;
 
 #ifdef CPAK_V02
+bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const uint8_t *flash);
 bool restore_reset_due(uint32_t now);
 #endif
 

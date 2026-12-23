@@ -152,10 +152,16 @@ internal sealed partial class Desk
             dialog.Controls.Add(rows);
             rows.Controls.Add(PathLabel("All listed files will be saved together. Double-click a row to return to that file."),0,0);
             var list=new ListView { Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false };
-            list.Columns.Add("Full path",440);
-            list.Columns.Add("Pending edits",362);
+            list.ShowItemToolTips=true;
+            list.Columns.Add("File",115);
+            list.Columns.Add("Pending edits",480);
+            list.Columns.Add("Folder",205);
             foreach(var f in AllFiles().Where(x=>x.Changed).OrderBy(x=>x.PathName))
-                list.Items.Add(new ListViewItem(new[]{f.PathName,Summary(f)}) {Tag=f});
+            {
+                string summary=Summary(f);
+                list.Items.Add(new ListViewItem(new[]{Path.GetFileName(f.PathName),summary,Path.GetDirectoryName(f.PathName)})
+                    {Tag=f,ToolTipText=f.PathName+"\r\n"+summary});
+            }
             rows.Controls.Add(list,0,1);
             var input=new TextBox {Dock=DockStyle.Fill,MaxLength=240};
             rows.Controls.Add(PathLabel("Optional revision message for project edits"),0,2);

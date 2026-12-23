@@ -1,13 +1,12 @@
 # Pack Manager projects and whole-card synchronization
 
 **December 23, 2026.** [Phase 4.3 implementation and test results](phase-4-3.md)
-cover the local editing and project milestones below. Phase 4.4 remains
-a proposal. The USB protocol and firmware are unchanged.
+cover the local editing and project milestones below. [4.4A](phase-4-4.md) implements read-only maintenance. Batch writes remain proposed.
 
 ## Working decisions
 
 Project history restores project files only. The physical card is the
-authoritative source of deployed saves. The proposed maintenance gesture
+authoritative source of deployed saves. The 4.4A maintenance gesture
 is three long BOOTSEL holds. Take a verified local snapshot before writing
 and resolve differences entirely on the PC. Preserve the physical pack selection. Editor navigation, revision restore,
 cloning and synchronization must never select a different pack on the device.
@@ -117,11 +116,11 @@ while expanded image creation and deployment remain gated by Phase 6.
 
 ## 4.4A — Device identity and read-only comparison
 
-The current USB serial string in `code/usb_descriptors.c` is shared.
+The pre-4.4A USB serial string in `code/usb_descriptors.c` is shared.
 The FAT serial in `PakFiles.cs` identifies mode and target. Neither uniquely
 identifies a Pico. Preserve their legacy interpretation for legacy operations.
 The pinned SDK's `pico_get_unique_board_id` reads the external flash ID on
-RP2040. Prototype exposing that value through a versioned capability query.
+RP2040. 4.4A exposes it in DEVICE.BIN and the mode-specific USB serial.
 Test stability over resets, firmware updates and USB modes. Reject missing,
 invalid or ambiguous IDs for writes. It is an identifier, not authentication.
 A replacement flash chip can change identity.
@@ -158,17 +157,14 @@ Keep one long hold for backup and two for selected-pack restore. Add three
 long holds for maintenance. Defer classification until the full grouping
 window expires after release. Test exact boundaries, mixed input and four
 or more holds. Two holds must never fire during a three-hold sequence.
-This gesture is a design decision, not yet implemented. Physical entry
-allows negotiation only. Require explicit approval of the final push.
+4.4A implements the gesture for read-only capture. Require explicit approval of the final push.
 
 1. **Capture.** Before any device write session, read the physical card
    into a new local recovery directory. Verify completeness, checksums
    against the device and durable local readback. Record device identity,
    layout, generation, selection, firmware version, time and all 45 raw
    images, including P09, erased and damaged data. For a literal full-flash
-   backup include a separate 2 MiB raw dump on the original Pico. The
-   current USB volume exposes only pack contents. A raw dump requires a
-   new read command and must never be automatically flashed back. If the
+   backup include a separate 2 MiB raw dump on the original Pico. 4.4A provides FLASH.BIN on the maintenance volume. Never automatically flash it back. If the
    required backup fails, stop before any write, including journal updates.
 2. **Reconcile locally.** Treat the snapshot as immutable. Compare the last verified common revision, captured card and
    saved project locally for each pack. Use a separate working copy. No live reads for conflict

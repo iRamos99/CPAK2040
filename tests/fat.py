@@ -43,3 +43,33 @@ for count, filename, label, serial in [(40,"backup.img",b"CPAK2040",0x2040),
     assert len(hashes) == count and used == set(range(2,2+count*16))
     assert data + len(used)*cluster == len(disk)
     print(f"PASS {count} unique SHA-256 digests, {len(used)} disjoint FAT12 clusters")
+
+# Maintenance is a separate volume. Walk both chains, including the last
+# flash byte and the zero-padded remainder of the capability cluster.
+from zlib import crc32
+disk = Path(".build/maintenance.img").read_bytes()
+assert len(disk) == 4106*512 and u(disk,19) == 4106 and u(disk,22)==4
+assert disk[43:54]==b"CPAK44READ " and u(disk,39,4)==0x4401
+assert disk[13]==4 and u(disk,17)==16 and u(disk,11)==512
+fat=disk[512:2560]
+used=set()
+for i,(name,size) in enumerate([(b'DEVICE  BIN',64),(b'FLASH   BIN',2097152)]):
+    pos=2560+32*(i+1)
+    assert disk[pos:pos+11]==name and u(disk,pos+28,4)==size and disk[pos+11]&1
+    c=u(disk,pos+26)
+    out=bytearray()
+    while c < 4088:
+        assert 2<=c<=1026 and c not in used
+        used.add(c)
+        p=3072+(c-2)*2048
+        out.extend(disk[p:p+2048])
+        c=(u(fat,c*3//2)>>(4*(c%2)))&4095
+    assert len(out)>=size and not any(out[size:])
+    if i==0:
+        report=out[:size]
+    else:
+        assert len(out)==size and out[0x98000:]==Path('.build/backup45.img').read_bytes()[7*512:]
+assert len(used)==1025 and report[:8]==b'CPAK44A1' and report[8:16]==bytes(range(1,9))
+assert [u(report,j,4) for j in range(16,48,4)]==[2097152,0x98000,32768,45,1,44,crc32(out),1]
+assert crc32(report[:60])==u(report,60,4)
+print("PASS maintenance FAT12, report CRC, device identity and full flash including all 45 packs")

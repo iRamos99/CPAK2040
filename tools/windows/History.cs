@@ -20,27 +20,34 @@ internal sealed partial class Desk
     {
         if(!ResolvePending()) return;
         string title=source==null?"New project":"Clone saved collection";
+        string path=ProjectDestination(this,title,source==null?"45 formatted packs. No device required.":"Independent copy with new identity and history.");
+        if(path==null) return;
+        var created=Project.Create(path,Path.GetFileName(path),source);
+        Open(true,created.Folder);
+    }
+
+    internal string ProjectDestination(Form owner,string title,string description)
+    {
         using(var choose=new FolderBrowserDialog {Description="Choose the parent directory for a new project folder"})
         using(var d=new Form {Text=title,ClientSize=new Size(570,170),StartPosition=FormStartPosition.CenterParent,Font=Font})
         {
-            if(choose.ShowDialog(this)!=DialogResult.OK) return;
+            if(choose.ShowDialog(owner)!=DialogResult.OK) return null;
             var rows=Rows(36,36,40,44);
             rows.Padding=new Padding(6);
             d.Controls.Add(rows);
             rows.Controls.Add(PathLabel("Project and new folder name"),0,0);
             var name=new TextBox { Dock=DockStyle.Fill, MaxLength=120 };
             rows.Controls.Add(name,0,1);
-            rows.Controls.Add(PathLabel(source==null?"45 formatted packs. No device required.":"Independent copy with new identity and history."),0,2);
+            rows.Controls.Add(PathLabel(description),0,2);
             var bar=Bar();
             rows.Controls.Add(bar,0,3);
             d.AcceptButton=Add(bar,"Create",delegate { d.DialogResult=DialogResult.OK; });
             d.CancelButton=Add(bar,"Cancel",delegate { d.DialogResult=DialogResult.Cancel; });
-            if(d.ShowDialog(this)!=DialogResult.OK) return;
+            if(d.ShowDialog(owner)!=DialogResult.OK) return null;
             string value=name.Text.Trim();
             PakFiles.Require(value.Length>0 && !value.EndsWith(".") && value.IndexOfAny(Path.GetInvalidFileNameChars())<0,
                 "Use a valid new folder name.");
-            var created=Project.Create(Path.Combine(choose.SelectedPath,value),value,source);
-            Open(true,created.Folder);
+            return Path.Combine(choose.SelectedPath,value);
         }
     }
 

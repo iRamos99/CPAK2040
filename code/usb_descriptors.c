@@ -181,13 +181,16 @@ uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
 //--------------------------------------------------------------------+
 
 // array of pointer to string descriptors
+#ifdef CPAK_V02
+extern char usb_serial[];
+#endif
 char const* string_desc_arr [] =
 {
   (const char[]) { 0x09, 0x04 }, // 0: is supported language is English (0x0409)
   "TinyUSB",                     // 1: Manufacturer
 #ifdef CPAK_V02
   "CPAK2040 v0.2",
-  "CPAK2040-V02-45",
+  usb_serial,
 #else
   "TinyUSB Device",              // 2: Product
   "RPI-RP2",                     // 3: MSC Interface

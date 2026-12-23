@@ -80,7 +80,8 @@ static void run(void) {
         uint32_t now = millis_now();
         Action a = nav_poll(&nav,down,now);
         gpio_put(LED_PIN,nav_light(&nav,now));
-        if (a == BACKUP || a == RESTORE) {
+        if (a == MAINTENANCE && nav.status != MIRRORED) return;
+        if (a == BACKUP || a == RESTORE || a == MAINTENANCE) {
             enter_usb(a,nav.choice.bank);
             return;
         }

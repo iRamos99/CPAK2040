@@ -17,6 +17,10 @@
 #endif
 #include "volume.h"
 #include "tusb.h"
+#ifdef CPAK_V02
+#include "pico/unique_id.h"
+char usb_serial[22]="CPAK";
+#endif
 
 #define LED_INT 25
 #define FLASH_CS_PIN 1
@@ -99,6 +103,16 @@ void tud_umount_cb(void) {
 }
 
 void enter_usb(Action mode, unsigned target) {
+#ifdef CPAK_V02
+    pico_unique_board_id_t id;
+    pico_get_unique_board_id(&id);
+    pico_get_unique_board_id_string(usb_serial+4,17);
+    // Separate volume geometry from the legacy backup/restore disk cache.
+    usb_serial[20]=mode==MAINTENANCE ? 'M' : 'P';
+    if (mode==MAINTENANCE) {
+        if (!mount_maintenance(&usb,target,id.id,(const uint8_t *)XIP_BASE)) return;
+    } else
+#endif
     if (!mount_volume(&usb, mode == RESTORE, target)) return;
     gpio_put(LED_INT,false);
     board_init();

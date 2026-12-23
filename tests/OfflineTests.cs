@@ -62,6 +62,8 @@ internal static class OfflineTests
                 Check(left.File.Read(0).Notes.Count==(file==src?0:1));
                 desk.Apply(offer);
             }
+            var review=Project.Diff(new byte[32768],left.File.Current);
+            Check(review.Contains("Check") && review.Contains("2 notes") && review.Contains("DOOM 64") && review.Contains("FIGHTING FORCE"));
             Check(left.File.Read(0).Used==3 && left.Notes.Items.Count==2);
             SaveSession.Commit(desk.Backup,desk.Backup.Files,null);
             var verified=new Collection45(snapshot);
@@ -94,6 +96,11 @@ internal static class OfflineTests
     static void Main(string[] args)
     {
         Journal.Folder=Path.Combine(Path.GetFullPath(".build"),"journal-"+Guid.NewGuid().ToString("N"));
+        if(args.Length==2 && args[0]=="--capture") {
+            try { MaintenanceTests.Live(args[1]); }
+            catch(Exception e) { Console.Error.WriteLine(e); Environment.Exit(1); }
+            return;
+        }
         if(args.Length==2 && args[0]=="--emulators") { EmulatorCheck(args[1]); return; }
         if (args.Length==3)
         {
@@ -130,6 +137,9 @@ internal static class OfflineTests
         folder1[1].Locked=false;
         string member=backup.Files[0].PathName;
         byte[] formatted=PackFile.Format();
+        var erasedForReview=Enumerable.Repeat((byte)255,32768).ToArray();
+        Check(Project.Diff(erasedForReview,formatted)=="Blank -> Formatted, empty");
+        Check(Project.Diff(formatted,erasedForReview)=="Formatted, empty -> Blank");
         Check(new OfflinePack("New",formatted).Notes.Count==0);
         byte[] bundle=Enumerable.Range(0,4).SelectMany(i=>PackFile.Format()).ToArray();
         File.WriteAllBytes(member,bundle);
@@ -184,7 +194,7 @@ internal static class OfflineTests
         new byte[]{78,90,90,69,48,49,0,9,2,3,0,0,26,0,0,0,26,27,28,16}.CopyTo(entry,0);
         var note1=new PakNote(3,entry,Enumerable.Range(0,768).Select(i=>(byte)(i/256+1)).ToArray());
         var raw=empty.Insert(note1);
-        try { ProjectTests.Test(raw); } catch(Exception e) { Console.Error.WriteLine(e); Environment.Exit(1); }
+        try { ProjectTests.Test(raw); MaintenanceTests.Test(); } catch(Exception e) { Console.Error.WriteLine(e); Environment.Exit(1); }
         var source=new OfflinePack("F01P01",raw);
         Check(source.Used==3 && source.Notes[0].Title=="ABC0.A");
         Check(source.Notes[0].Encode().SequenceEqual(note1.Encode()));

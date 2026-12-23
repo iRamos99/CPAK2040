@@ -1,0 +1,180 @@
+﻿using System;
+using System.Drawing;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+internal sealed class MaintenanceWindow : Form
+{
+    readonly Collection45 open;
+    readonly TextBox alias=new TextBox { Width=240, MaxLength=80 };
+    readonly TextBox report=new TextBox { Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
+        Dock=DockStyle.Fill,BackColor=Color.White };
+    readonly FlowLayoutPanel buttons=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=52 };
+    readonly string recovery=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CPAK2040","Captures");
+    CardSnapshot card;
+    internal Dictionary<PackFile,byte[]> Pulled;
+    string folder;
+
+    readonly Desk desk;
+    internal string CreatedFolder;
+
+    internal MaintenanceWindow(Desk desk,Collection45 backup)
+    {
+        this.desk=desk;
+        open=backup;
+        Text="CPAK2040   /   Maintenance   /   Read only";
+        Font=new Font("Segoe UI",10);
+        ClientSize=new Size(800,475);
+        StartPosition=FormStartPosition.CenterParent;
+        Padding=new Padding(12);
+        var header=new FlowLayoutPanel { Dock=DockStyle.Top,Height=75 };
+        header.Controls.Add(new Label {Text="Three long BOOTSEL holds   •   Standalone Pico only   •   No device writes",
+            Width=760,Height=30});
+        header.Controls.Add(new Label {Text="Device alias",Width=100,Height=30});
+        header.Controls.Add(alias);
+        Controls.Add(report);
+        Controls.Add(header);
+        Controls.Add(buttons);
+        Add("Capture / compare",CaptureCard);
+        Add("Backup as project",BackupAsProject);
+        Add("Pair / rename",Pair);
+        Add("Verify project",Verify);
+        Add("Pull...",Pull);
+        report.Text="Choose Capture / compare to save and verify a local copy of the entire flash.\r\n"+
+            "Open a saved project before entering maintenance to compare, pair or verify it.";
+    }
+    void Add(string name,Action action)
+    {
+        var b=new Button { Text=name,AutoSize=true,Height=36 };
+        b.Click+=delegate {
+            try { UseWaitCursor=true; action(); }
+            catch(Exception e) { MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+            finally { UseWaitCursor=false; }
+        };
+        buttons.Controls.Add(b);
+    }
+    Collection45 Saved()
+    {
+        PakFiles.Require(open!=null && open.Trusted && open.Project!=null,"Open a verified project first.");
+        var current=new Collection45(open.Folder);
+        PakFiles.Require(current.Trusted && current.Project!=null && current.Project.Id==open.Project.Id &&
+            current.Project.Head.SequenceEqual(open.Project.Head),"Project changed. Reopen it.");
+        return current;
+    }
+    void CaptureCard()
+    {
+        card=null;
+        alias.Clear();
+        report.Text="Reading and verifying flash...";
+        report.Refresh();
+        var read=CardSnapshot.Capture();
+        string saved=read.Save(recovery);
+        card=read;
+        folder=saved;
+        report.Text="Board   "+card.Board+"    /    Active   "+PakFiles.Name(card.Selected)+
+            "\r\nFirmware   4.4A   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
+        alias.Text="Pico "+card.Board.Substring(12);
+        if(open==null || open.Project==null) return;
+        var project=Saved();
+        var binding=Pairing.Load(project.Project);
+        if(binding!=null) {
+            if(binding.Board!=card.Board) {
+                report.AppendText("\r\nWrong Pico for this project. Expected "+binding.Board+".");
+                return;
+            }
+            alias.Text=binding.Alias;
+        }
+        report.AppendText("\r\n"+project.Project.Name+"    /    "+(binding==null?"Unpaired":"Paired")+"\r\n");
+        foreach(string line in card.Comparison(project,binding)) report.AppendText(line+"\r\n");
+    }
+    void CheckCaptureCard()
+    {
+        PakFiles.Require(card!=null,"Capture the device first.");
+        var live=CardSnapshot.Capture();
+        PakFiles.Require(live.Board==card.Board && live.Report.SequenceEqual(card.Report) && live.Flash.SequenceEqual(card.Flash),
+            "Device changed. Capture again.");
+    }
+    void BackupAsProject()
+    {
+        if(card==null) CaptureCard();
+        UseWaitCursor=false;
+        string dest=desk.ProjectDestination(this,"Backup as project","Create and open a local copy paired with this Pico.");
+        if(dest==null || !Approve(dest,true)) return;
+        UseWaitCursor=true;
+        var source=new Collection45(folder);
+        PakFiles.Require(card.Differences(source).Length==0,"Local capture changed.");
+        CheckCaptureCard();
+        var copy=Project.Create(dest,Path.GetFileName(dest),source);
+        PakFiles.Require(card.Differences(copy).Length==0,"Project creation mismatch.");
+        Pairing.Bind(copy.Project,card.Board,alias.Text,true);
+        CreatedFolder=copy.Folder;
+        DialogResult=DialogResult.OK;
+    }
+    bool Approve(string project,bool creating=false)
+    {
+        PakFiles.Require(alias.Text.Trim().Length>0,"Enter an alias.");
+        string warning=Pairing.Previous(card.Board,project);
+        return MessageBox.Show(this,warning+"Pair "+card.Board+" ("+alias.Text+") with\r\n"+project+
+            "?\r\n\r\n"+(creating?"This creates and opens a local project. The Pico stays unchanged.":"Only local pairing metadata will change."),Text,MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    }
+    void Pair()
+    {
+        var project=Saved();
+        CheckCaptureCard();
+        var binding=Pairing.Load(project.Project);
+        PakFiles.Require(binding==null || binding.Board==card.Board,"This project belongs to another device.");
+        if(!Approve(project.Folder)) return;
+        Pairing.Bind(project.Project,card.Board,alias.Text,card.Differences(project).Length==0);
+        report.AppendText("\r\nPaired with "+card.Board+" as "+alias.Text+".\r\n");
+    }
+    void Pull()
+    {
+        var saved=Saved();
+        var binding=Pairing.Load(saved.Project);
+        PakFiles.Require(card!=null && binding!=null && binding.Board==card.Board,"Capture and pair the project first.");
+        var snapshot=new Collection45(folder);
+        PakFiles.Require(card.Differences(snapshot).Length==0,"Saved capture changed.");
+        var changes=card.Changes(saved,binding);
+        PakFiles.Require(changes.Count>0,"All packs already match.");
+        using(var d=new Form { Text="Pull from local snapshot",Font=Font,ClientSize=new Size(870,480),
+            StartPosition=FormStartPosition.CenterParent })
+        {
+            var list=new ListView {Dock=DockStyle.Fill,CheckBoxes=true,View=View.Details,FullRowSelect=true};
+            list.Columns.Add("Pack",120);
+            list.Columns.Add("Reason",245);
+            list.Columns.Add("Effect on local project",475);
+            foreach(var c in changes) {
+                var file=open.Files[c.Key];
+                var item=new ListViewItem(new[]{file.Name,CardSnapshot.Reason(c.Value),
+                    file.Locked?"Locked":Project.Diff(file.Current,card.Pack(c.Key))});
+                item.Tag=c.Key;
+                item.Checked=!file.Locked && c.Value==CardSnapshot.Difference.DeviceOnly;
+                list.Items.Add(item);
+            }
+            d.Controls.Add(list);
+            d.Controls.Add(new Label {Dock=DockStyle.Top,Height=54,Text=
+                "Checked packs will replace whole local images, including erased or damaged data. Unchecked packs stay local. Changes are staged for review and undo. The Pico stays read-only."});
+            d.Controls.Add(new Button {Dock=DockStyle.Bottom,Height=42,Text="Stage selected device copies",DialogResult=DialogResult.OK});
+            if(d.ShowDialog(this)!=DialogResult.OK) return;
+            var indexes=list.CheckedItems.Cast<ListViewItem>().Select(item=>(int)item.Tag).ToArray();
+            PakFiles.Require(indexes.Length!=0,"No packs selected.");
+            Pulled=card.Pull(open,binding,indexes);
+            Close();
+        }
+    }
+
+    void Verify()
+    {
+        var project=Saved();
+        var binding=Pairing.Load(project.Project);
+        PakFiles.Require(binding!=null,"Pair the project before recording verification.");
+        CaptureCard();
+        PakFiles.Require(binding.Board==card.Board,"Wrong Pico.");
+        PakFiles.Require(card.Differences(project).Length==0,"Project differs. Verification baseline unchanged.");
+        Pairing.Bind(project.Project,card.Board,binding.Alias,true);
+        report.AppendText("\r\nVerified the complete project. All 45 images match.\r\n");
+    }
+}

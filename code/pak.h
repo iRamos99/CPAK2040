@@ -20,7 +20,7 @@ static inline bool bank_offset(unsigned bank, uint32_t *out) {
     return true;
 }
 
-typedef enum { NONE, NEXT, FORWARD, BACK, BACKUP, RESTORE, COMPAT } Action;
+typedef enum { NONE, NEXT, FORWARD, BACK, BACKUP, RESTORE, COMPAT, MAINTENANCE } Action;
 typedef struct {
     bool raw, down, invalid, held_long;
     unsigned count;

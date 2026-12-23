@@ -53,6 +53,18 @@ internal static class PakFiles
     static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInfoNative info);
 
 #if CPAK_V02
+    internal static void CheckMaintenance(string root)
+    {
+        var drive=new DriveInfo(root);
+        uint serial, max, flags;
+        var label=new StringBuilder(64);
+        var format=new StringBuilder(32);
+        Require(drive.DriveType==DriveType.Removable && drive.IsReady && drive.TotalSize==2099200 &&
+            GetVolumeInformation(root,label,64,out serial,out max,out flags,format,32) &&
+            label.ToString()=="CPAK44READ" && format.ToString()=="FAT" && serial==0x4401 &&
+            (flags & 0x80000)!=0,"Expected the read-only Phase 4.4 maintenance volume.");
+    }
+
     internal static string Identity(string path)
     {
         using(var f=File.OpenRead(path)) {

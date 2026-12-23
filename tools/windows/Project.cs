@@ -146,18 +146,33 @@ internal sealed class Project
 
     internal static string Diff(byte[] before,byte[] after)
     {
-        try {
-            var a=new OfflinePack("Previous",before).Notes.ToDictionary(n=>n.Key);
-            var b=new OfflinePack("Next",after).Notes.ToDictionary(n=>n.Key);
-            var summary=new List<string>();
-            foreach(var key in a.Keys.Union(b.Keys))
-            {
-                if(!a.ContainsKey(key)) summary.Add("+ "+b[key].Title);
-                else if(!b.ContainsKey(key)) summary.Add("- "+a[key].Title);
-                else if(!a[key].Data.SequenceEqual(b[key].Data)) summary.Add("Changed "+a[key].Title);
-            }
-            if(summary.Count>0) return String.Join(", ",summary);
-        } catch(InvalidDataException) {}
-        return "Image "+PakFiles.Hash(before).Substring(0,12)+" -> "+PakFiles.Hash(after).Substring(0,12);
+        var previous=Readable(before);
+        var next=Readable(after);
+        if(previous==null || next==null)
+            return Describe(previous,before)+" -> "+Describe(next,after);
+        var a=previous.Notes.ToDictionary(n=>n.Key);
+        var b=next.Notes.ToDictionary(n=>n.Key);
+        var summary=new List<string>();
+        foreach(var key in a.Keys.Union(b.Keys))
+        {
+            if(!a.ContainsKey(key)) summary.Add("+ "+b[key].Title);
+            else if(!b.ContainsKey(key)) summary.Add("- "+a[key].Title);
+            else if(!a[key].Data.SequenceEqual(b[key].Data)) summary.Add("Changed "+a[key].Title);
+        }
+        return summary.Count>0 ? String.Join(", ",summary) : "Pack image changed (same note titles and data)";
+    }
+
+    static OfflinePack Readable(byte[] image)
+    {
+        try { return new OfflinePack("Pack",image); }
+        catch(InvalidDataException) { return null; }
+    }
+
+    static string Describe(OfflinePack pack,byte[] image)
+    {
+        if(pack==null) return image.All(b=>b==255)?"Blank":"Check (unreadable pack)";
+        int count=pack.Notes.Count;
+        return count==0 ? "Formatted, empty" : "Formatted, "+count+(count==1?" note (":" notes (")+
+            String.Join(", ",pack.Notes.Select(n=>n.Title))+")";
     }
 }

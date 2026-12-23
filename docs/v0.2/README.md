@@ -29,8 +29,9 @@ display or wiring is planned.
 | Two short | Next folder, F05 wraps to F01, select P01 | Slow folder number |
 | Three short | Previous folder, F01 wraps to F05, select P01 | Slow folder number |
 | Four short | Select P09 in this folder | Nine fast pulses |
-| Five or more short, three or more long, or mixed | Ignore the entire group | No success signal |
+| Five or more short, four or more long, or mixed | Ignore the entire group | No success signal |
 | One long | Standalone USB backup | Preserve existing USB behavior |
+| Three long | [Read-only maintenance](phase-4-4.md) on 4.4A | CPAK44READ |
 | Two long | Standalone USB restore to the selected logical pack | Preserve existing USB behavior |
 
 In the host model, four clicks on P09 identify it again without a

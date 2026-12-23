@@ -44,6 +44,26 @@ int main(void) {
     assert(!disk_read(&v,UINT32_MAX,0,root,1) && !disk_read(&v,0,0,root,UINT32_MAX));
     FILE *f=fopen(IMAGE,"wb");
     assert(f && fwrite(disk,1,sizeof disk,f)==sizeof disk && fclose(f)==0);
+#ifdef CPAK_V02
+    uint8_t id[8]={1,2,3,4,5,6,7,8}, invalid[8]={0};
+    assert(!mount_maintenance(&v,0,invalid,flash));
+    assert(!mount_maintenance(&v,45,id,flash));
+    assert(mount_maintenance(&v,44,id,flash) && !v.writable);
+    assert(!disk_write(&v,10,0,root,BLOCK) && !writes);
+    assert(capacity(&v)==4106 && !disk_read(&v,4105,511,root,2));
+    assert(disk_read(&v,4105,511,root,1) && root[0]==flash[FLASH_BYTES-1]);
+    uint8_t cross[2];
+    assert(disk_read(&v,9,511,cross,2) && cross[0]==0 && cross[1]==flash[0]);
+    f=fopen(".build/maintenance.img","wb");
+    assert(f);
+    for(unsigned i=0;i<capacity(&v);++i) {
+        assert(disk_read(&v,i,0,root,BLOCK));
+        assert(fwrite(root,1,BLOCK,f)==BLOCK);
+    }
+    assert(!fclose(f));
+    v.ejected=true;
+    assert(!disk_read(&v,0,0,root,1));
+#endif
     target=2*FILES_PER_FOLDER+2; // F03P03
     begin();
     uint8_t buf[BLOCK];

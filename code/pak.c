@@ -20,7 +20,7 @@ static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurabl
     if (settled && !b->down && !b->raw && b->count &&
         now - b->released >= (b->held_long ? LONG_GAP : SHORT_GAP)) {
         if (!b->invalid) {
-            if (b->held_long) result = b->count == 1 ? BACKUP : RESTORE;
+            if (b->held_long) result = b->count == 1 ? BACKUP : b->count == 2 ? RESTORE : MAINTENANCE;
             else if (b->count == 1) result = NEXT;
             else if (b->count == 2) result = FORWARD;
             else if (b->count == 3) result = BACK;
@@ -42,7 +42,7 @@ static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurabl
         if (b->count && b->held_long != long_press) b->invalid = true;
         b->held_long = long_press;
         if (b->count <= short_limit) ++b->count;
-        if (b->count > (long_press ? 2u : short_limit)) b->invalid = true;
+        if (b->count > (long_press ? (configurable ? 3u : 2u) : short_limit)) b->invalid = true;
         b->released = now;
     }
     return result;

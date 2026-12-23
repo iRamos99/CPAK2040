@@ -40,11 +40,15 @@ bool nav_write(Navigation *n, unsigned bank, uint32_t offset, uint8_t value, uin
     return true;
 }
 
+static bool usb_action(Action a) {
+    return a == BACKUP || a == RESTORE || a == MAINTENANCE;
+}
+
 bool nav_request(Navigation *n, Action a) {
     if (n->status == RECOVERY || n->fault || n->overflow || n->usb ||
-        a < NEXT || a > COMPAT) return false;
+        a < NEXT || a > MAINTENANCE) return false;
     // USB is terminal. Never enqueue another command behind it.
-    if (n->pending && (n->queue[n->pending-1] == BACKUP || n->queue[n->pending-1] == RESTORE))
+    if (n->pending && usb_action(n->queue[n->pending-1]))
         return false;
     if (n->pending == sizeof n->queue / sizeof n->queue[0]) {
         n->pending = 0;
@@ -111,7 +115,7 @@ Action nav_poll(Navigation *n, bool raw, uint32_t now) {
     }
     if (n->overflow || n->fault) return NONE;
     Action a = n->pending ? n->queue[0] : NONE;
-    bool usb = a == BACKUP || a == RESTORE;
+    bool usb = usb_action(a);
     if ((!a || usb) && !raw && !n->button.down && !n->button.count && due(&n->choice, now)) {
         if (!current(n)) return NONE;
         n->busy = true;

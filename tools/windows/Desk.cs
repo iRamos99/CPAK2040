@@ -97,7 +97,7 @@ internal sealed partial class Desk : Form
     }
     internal Desk()
     {
-        Text="CPAK2040   /   Pack Manager 4.3   •   v0.2";
+        Text="CPAK2040   /   Pack Manager 4.4A.1   •   v0.2";
         Font=new Font("Segoe UI",9);
         BackColor=Color.FromArgb(242,246,248);
         Size=new Size(1300,840);
@@ -113,6 +113,17 @@ internal sealed partial class Desk : Form
         frame.Controls.Add(panes,0,1);
         frame.Controls.Add(status,0,2);
         Add(toolbar,"Device / USB...",delegate { PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first."); using(var dialog=new PakManager()) dialog.ShowDialog(this); });
+        Add(toolbar,"Maintenance...",delegate {
+            if(!ResolvePending()) return;
+            using(var window=new MaintenanceWindow(this,Backup)) {
+                window.ShowDialog(this);
+                if(window.CreatedFolder!=null) Open(true,window.CreatedFolder);
+                else if(window.Pulled!=null) {
+                    foreach(var edit in window.Pulled) edit.Key.VerifiedRestore=edit.Value;
+                    Apply(window.Pulled);
+                }
+            }
+        });
         Add(toolbar,"Open project...",ChooseProject);
         Add(toolbar,"Open local...",PickLocal);
         ProjectButtons();
