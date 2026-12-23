@@ -73,6 +73,23 @@ internal static class OfflineTests
             desk.Open(true,folder);
             Check(desk.Backup.Trusted && desk.LeftPane.File.Name=="F01P01");
         }
+        backup.Files[0].Current=PackFile.Format();
+        backup.Files[44].Current=PackFile.Format();
+        File.WriteAllBytes(member,formatted);
+        Reject(()=>SaveSession.Commit(backup,backup.Files,null));
+        Check(File.ReadAllBytes(member).SequenceEqual(formatted));
+        File.WriteAllBytes(member,blank);
+        Reject(()=>SaveSession.Commit(backup,backup.Files,i=> {if(i==2) throw new IOException("Injected failure");}));
+        Check(new Collection45(folder).Trusted && File.ReadAllBytes(member).SequenceEqual(blank));
+        string history=SaveSession.Commit(backup,backup.Files,null);
+        Check(new Collection45(history).Trusted && new Collection45(folder).Trusted);
+        Check(!backup.Files[0].Changed && File.ReadAllBytes(member).SequenceEqual(backup.Files[0].Current));
+        string historyRoot=Path.Combine(folder,".cpak-history");
+        foreach(string d in Directory.GetDirectories(historyRoot)) {
+            foreach(string path in Directory.GetFiles(d)) File.Delete(path);
+            Directory.Delete(d);
+        }
+        Directory.Delete(historyRoot);
         foreach(var file in backup.Files) File.Delete(file.PathName);
         File.Delete(backup.ManifestPath);
         File.Delete(backup.LayoutPath);

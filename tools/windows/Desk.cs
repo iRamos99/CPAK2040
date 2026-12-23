@@ -103,7 +103,7 @@ internal sealed partial class Desk : Form
         panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,47));
         frame.Controls.Add(panes,0,1);
         frame.Controls.Add(status,0,2);
-        Add(toolbar,"Device / USB...",delegate { using(var dialog=new PakManager()) dialog.ShowDialog(this); });
+        Add(toolbar,"Device / USB...",delegate { PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first."); using(var dialog=new PakManager()) dialog.ShowDialog(this); });
         Add(toolbar,"Open backup...",delegate { Choose(true); });
         Add(toolbar,"Open local folder...",delegate { Choose(false); });
         var map=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=10,RowCount=5 };

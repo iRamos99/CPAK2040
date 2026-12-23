@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -19,6 +19,7 @@ internal sealed partial class Desk
     void CheckOpen(bool left,string path)
     {
         PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or undo pending changes first.");
+        undo.Clear();
         string other=left ? directory : Backup==null ? null : Backup.Folder;
         if(other!=null) PakFiles.Require(!String.Equals(Path.GetFullPath(path).TrimEnd('\\'),
             other.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase),"Use different folders for the two panes.");
@@ -27,7 +28,12 @@ internal sealed partial class Desk
     {
         using(var dialog=new SaveFileDialog {FileName=name,Filter=name.EndsWith(".cpnote")?
             "CPAK note|*.cpnote":"Controller Pak|*.mpk",Title="Choose a new file"})
-            if(dialog.ShowDialog()==DialogResult.OK) OfflinePack.Save(dialog.FileName,bytes);
+            if(dialog.ShowDialog()==DialogResult.OK) {
+                string dir=Path.GetDirectoryName(dialog.FileName);
+                PakFiles.Require(!File.Exists(Path.Combine(dir,"LAYOUT.txt")) &&
+                    !File.Exists(Path.Combine(dir,"SHA256SUMS.txt")),"Export outside the managed backup folder.");
+                OfflinePack.Save(dialog.FileName,bytes);
+            }
     }
     void Writable(Side side)
     {
@@ -42,6 +48,9 @@ internal sealed partial class Desk
     }
     void Apply(Dictionary<PackFile,byte[]> edits)
     {
+        edits=edits.Where(x=>!x.Key.Current.SequenceEqual(x.Value)).ToDictionary(x=>x.Key,x=>x.Value);
+        if(edits.Count==0) return;
+        undo.Push(edits.Keys.ToDictionary(f=>f,f=>f.Current));
         foreach(var change in edits) change.Key.Current=change.Value;
         RefreshAll();
     }
@@ -78,6 +87,8 @@ internal sealed partial class Desk
     partial void Planning();
     partial void Updated()
     {
+        undoButton.Enabled=undo.Count>0;
+        saveButton.Enabled=AllFiles().Any(f=>f.Changed);
         RightPane.Controller.Visible=RightPane.File!=null && RightPane.File.Count==4;
         status.Text+="    |    "+AllFiles().Count(f=>f.Changed)+" pending files";
         foreach(ListViewItem row in browser.Items)
