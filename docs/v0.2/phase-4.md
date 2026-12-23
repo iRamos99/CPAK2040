@@ -4,7 +4,10 @@
 works on local copies of standard 32 KiB MPKs. The Windows Pack Manager
 continues to handle USB transfers. No firmware update is needed.
 
-## Phase 4.1 Windows Pack Manager
+## Phase 4.1 Windows Pack Manager (historical)
+
+The current build opens the [Phase 4.2 workspace](phase-4-2.md).
+The instructions below describe the phase-4-concept branch.
 
 Run `./tools/windows/build.ps1 -V02 -SideBySide` from PowerShell to build
 `artifacts/CPAK2040-Pack-Manager-v02-45-phase4.1.exe` alongside an open

@@ -9,7 +9,7 @@ internal sealed class PackFile
     internal string PathName, Problem;
     internal byte[] Original, Current;
     internal bool Locked { get; set; }
-    internal bool Changed { get { return Current!=null && (Original==null || !Original.SequenceEqual(Current)); } }
+    internal bool Changed { get { return Current!=null && !ReferenceEquals(Original,Current) && (Original==null || !Original.SequenceEqual(Current)); } }
     internal string Name { get { return Path.GetFileNameWithoutExtension(PathName).ToUpperInvariant(); } }
     internal int Count { get; private set; }
     internal PackFile(string path,byte[] fresh)
@@ -65,10 +65,29 @@ internal sealed class PackFile
     internal byte[] Slice(int index)
     {
         PakFiles.Require(index>=0 && index<Count && Current!=null,Problem ?? "Unavailable image.");
-        return Current.Skip(index*PakFiles.Size).Take(PakFiles.Size).ToArray();
+        byte[] data=new byte[PakFiles.Size];
+        Buffer.BlockCopy(Current,index*PakFiles.Size,data,0,data.Length);
+        return data;
     }
     internal OfflinePack Read(int index) { return new OfflinePack(Name,Slice(index)); }
+    // Stage and undo swap immutable snapshots. Avoid walking every chain
+    // during every paint or local file selection.
+    byte[] cached;
+    int member;
+    OfflinePack parsed;
+    string description;
     internal string Describe(int index,out OfflinePack pack)
+    {
+        if(description==null || member!=index || cached!=Current)
+        {
+            description=Classify(index,out parsed);
+            cached=Current;
+            member=index;
+        }
+        pack=parsed;
+        return description;
+    }
+    string Classify(int index,out OfflinePack pack)
     {
         pack=null;
         if (Problem!=null) return Problem;

@@ -12,7 +12,11 @@ internal sealed class PackTile : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if(File==null) return;
+        if(File==null) {
+            TextRenderer.DrawText(e.Graphics,AccessibleName.Substring(3,3),Font,ClientRectangle,Color.Gray,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+            return;
+        }
         OfflinePack p;
         string status=File.Describe(0,out p);
         var g=e.Graphics;
@@ -29,7 +33,7 @@ internal sealed class PackTile : Button
         g.FillRectangle(Brushes.Gainsboro,6,Height-9,w,4);
         if(p==null) g.FillRectangle(status=="Erased"?Brushes.Gray:Brushes.DarkOrange,6,Height-9,w,4);
         else g.FillRectangle(p.Notes.Count==16 || p.Used==123 ? Brushes.Firebrick : p.Used>=100 ? Brushes.Goldenrod : Brushes.SeaGreen,
-            6,Height-9,p.Notes.Count==16 ? w : w*p.Used/123,4);
+            6,Height-9,p.Notes.Count==16 ? w : (p.Used==0?0:Math.Max(2,w*p.Used/123)),4);
         if(Focused) ControlPaint.DrawFocusRectangle(g,ClientRectangle);
     }
 }
@@ -41,7 +45,7 @@ internal sealed class Side
     internal readonly ListView Notes=Grid(true,"Slot","Note","Game / company","Pages");
     internal readonly Label Info=new Label { Dock=DockStyle.Fill,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft };
     internal readonly FlowLayoutPanel Buttons=new FlowLayoutPanel { Dock=DockStyle.Fill };
-    internal readonly ComboBox Controller=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=122,Visible=false };
+    internal readonly ComboBox Controller=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=132,Visible=false };
     internal static ListView Grid(bool multi,params string[] titles)
     {
         var grid=new ListView { Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=multi,
@@ -53,14 +57,19 @@ internal sealed class Side
         };
         return grid;
     }
+    PackFile displayed;
+    byte[] bytes;
+    int shownIndex;
     internal void ShowPack()
     {
-        Notes.Items.Clear();
+        bool same=File!=null && displayed==File && bytes==File.Current && shownIndex==Index;
+        displayed=File; bytes=File==null?null:File.Current; shownIndex=Index;
+        if(!same) Notes.Items.Clear();
         if(File==null) { Info.Text="Select a pack above."; return; }
         OfflinePack p;
         string state=File.Describe(Index,out p);
-        Info.Text=File.Name+"   "+state+(p==null?"":"   "+(123-p.Used)+" pages free   "+p.Notes.Count+"/16 notes");
-        if(p!=null) foreach(var n in p.Notes)
+        Info.Text=(File.Locked?"Locked   ":"")+File.Name+(File.Count==4?"   Controller "+(Index+1):"")+"   "+state+(p==null?"":"   "+(123-p.Used)+" pages free   "+p.Notes.Count+"/16 notes");
+        if(!same && p!=null) foreach(var n in p.Notes)
             Notes.Items.Add(new ListViewItem(new[]{n.Slot.ToString("00"),n.Title,n.Game,n.Pages.ToString()}) {Tag=n});
     }
 }
@@ -106,6 +115,15 @@ internal sealed partial class Desk : Form
         Add(toolbar,"Device / USB...",delegate { PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first."); using(var dialog=new PakManager()) dialog.ShowDialog(this); });
         Add(toolbar,"Open backup...",delegate { Choose(true); });
         Add(toolbar,"Open local folder...",delegate { Choose(false); });
+        Add(toolbar,"Open MPK...",delegate {
+            using(var picker=new OpenFileDialog {Filter="Controller Pak (*.mpk)|*.mpk"})
+                if(picker.ShowDialog(this)==DialogResult.OK) {
+                    Open(false,Path.GetDirectoryName(picker.FileName));
+                    var row=browser.Items.Cast<ListViewItem>().First(r=>String.Equals(((PackFile)r.Tag).PathName,picker.FileName,StringComparison.OrdinalIgnoreCase));
+                    row.Selected=true;
+                    row.EnsureVisible();
+                }
+        });
         var map=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=10,RowCount=5 };
         map.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,40));
         for(int i=0;i<9;i++) map.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/9));
@@ -136,7 +154,7 @@ internal sealed partial class Desk : Form
     }
     Control Pane(Side pane,Label path,Control top,FlowLayoutPanel tools)
     {
-        var rows=Rows(30,-56,43,42,-44,81);
+        var rows=Rows(30,-56,43,42,-44,82);
         rows.Padding=new Padding(5);
         rows.BackColor=Color.White;
         rows.Margin=new Padding(4);
@@ -153,6 +171,15 @@ internal sealed partial class Desk : Form
     {
         var b=new Button { Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
             Padding=new Padding(5,3,5,3),FlatStyle=FlatStyle.Flat,BackColor=Ink,ForeColor=Color.White };
+        b.Cursor=Cursors.Hand;
+        b.FlatAppearance.BorderSize=0;
+        bool primary=label=="Save changes" || label.StartsWith("Copy") || label.EndsWith("Copy");
+        Action style=delegate {
+            b.BackColor=!b.Enabled ? Color.FromArgb(226,232,235) : primary ? Color.FromArgb(0,116,105) : Ink;
+            b.ForeColor=b.Enabled ? Color.White : Color.DimGray;
+        };
+        style();
+        b.EnabledChanged+=delegate {style();};
         b.Click+=delegate { Run(action); };
         bar.Controls.Add(b);
         return b;
@@ -169,6 +196,8 @@ internal sealed partial class Desk : Form
         path=Path.GetFullPath(path);
         if(left)
         {
+            PakFiles.Require(File.Exists(Path.Combine(path,"LAYOUT.txt")) ||
+                Directory.GetFiles(path,"F0?P0?.MPK").Length>0,"No CPAK2040 packs or metadata found.");
             var backup=new Collection45(path);
             Backup=backup;
             leftPath.Text="CPAK2040    "+path;
@@ -181,9 +210,11 @@ internal sealed partial class Desk : Form
             directory=path;
             rightPath.Text="LOCAL    "+directory;
             RightPane.File=null;
+            browser.BeginUpdate();
             browser.Items.Clear();
             foreach(var f in files) browser.Items.Add(new ListViewItem(new[]{Path.GetFileName(f.PathName),
                 f.Current==null?"-":(f.Current.Length/1024)+" KiB",""}) { Tag=f });
+            browser.EndUpdate();
             if(files.Length>0) browser.Items[0].Selected=true;
         }
         RefreshAll();

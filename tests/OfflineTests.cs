@@ -18,9 +18,82 @@ internal static class OfflineTests
         throw new Exception("Unsafe offline operation succeeded.");
     }
 
+    static void Initialize(Control control)
+    {
+        GC.KeepAlive(control.Handle);
+        foreach(Control child in control.Controls) Initialize(child);
+    }
+
+    static void EmulatorCheck(string root)
+    {
+        string temp=Path.Combine(Path.GetFullPath(".build"),"Phase42-"+Guid.NewGuid().ToString("N"));
+        string local=Path.Combine(temp,"Emulator");
+        Directory.CreateDirectory(local);
+        string snapshot=PakFiles.Save(temp,"CPAK2040",0,45,i=>PackFile.Format());
+        var originals=Directory.GetFiles(root,"*.z64.mpk").ToDictionary(x=>x,x=>OfflinePack.Load(x,131072));
+        foreach(var pair in originals)
+        {
+            string copy=Path.Combine(local,Path.GetFileName(pair.Key));
+            OfflinePack.Save(copy,pair.Value);
+            var bundle=new PackFile(copy);
+            Check(bundle.Count==4 && bundle.Problem==null);
+            for(int i=0;i<4;i++) Check(bundle.Read(i).Notes.All(n=>PakNote.DecodeFile(n.Encode()).Data.SequenceEqual(n.Data)));
+        }
+        var doom=Path.Combine(local,"Doom 64 (USA).z64.mpk");
+        var force=Path.Combine(local,"Fighting Force 64 (USA).z64.mpk");
+        using(var desk=new Desk())
+        {
+            Initialize(desk);
+            desk.Open(true,snapshot);
+            desk.Open(false,local);
+            var left=desk.LeftPane;
+            var right=desk.RightPane;
+            var src=new PackFile(doom);
+            var other=new PackFile(force);
+            var doomNote=src.Read(0).Notes.Single();
+            var forceNote=other.Read(0).Notes.Single();
+            Check(doomNote.Title=="DOOM 64" && forceNote.Title=="FIGHTING FORCE");
+            foreach(var file in new[]{src,other})
+            {
+                right.File=file;
+                var offer=Desk.Simulate(right,left,file.Read(0).Notes.ToArray(),false,n=>DialogResult.Cancel);
+                desk.Apply(offer);
+                desk.Undo();
+                Check(left.File.Read(0).Notes.Count==(file==src?0:1));
+                desk.Apply(offer);
+            }
+            Check(left.File.Read(0).Used==3 && left.Notes.Items.Count==2);
+            SaveSession.Commit(desk.Backup,desk.Backup.Files,null);
+            var verified=new Collection45(snapshot);
+            Check(verified.Trusted && verified.Files[0].Read(0).Notes.Count==2);
+            // Move both notes to the fourth embedded filesystem in a private
+            // duplicate. Keep the generated test backup intact for UI checks.
+            var sandbox=new Collection45(PakFiles.Save(temp,"MoveTest",0,45,i=>verified.Files[i].Current));
+            var origin=new Side {File=sandbox.Files[0]};
+            right.Index=3;
+            var before=other.Original;
+            var pairMove=Desk.Simulate(origin,right,origin.File.Read(0).Notes.ToArray(),true,n=>DialogResult.Cancel);
+            foreach(var edit in pairMove) edit.Key.Current=edit.Value;
+            var files=sandbox.Files.Concat(new[]{other});
+            Reject(()=>SaveSession.Commit(sandbox,files,i=>{if(i==2) throw new IOException("Simulated failure");}));
+            Check(File.ReadAllBytes(force).SequenceEqual(before) && new Collection45(sandbox.Folder).Trusted);
+            SaveSession.Commit(sandbox,files,null);
+            var result=new PackFile(force);
+            Check(result.Count==4 && result.Current.Take(98304).SequenceEqual(before.Take(98304)));
+            foreach(var n in new[]{doomNote,forceNote})
+                Check(result.Read(3).Notes.Single(t=>t.Key==n.Key).Data.SequenceEqual(n.Data));
+            Check(new Collection45(sandbox.Folder).Files[0].Read(0).Used==0);
+        }
+        Check(originals.All(pair=>File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)));
+        Console.WriteLine("PASS "+originals.Count+" bundles, two real notes, undo, bidirectional transfers, rollback, verified saves and unchanged inputs");
+        Console.WriteLine(snapshot);
+        Console.WriteLine(local);
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
+        if(args.Length==2 && args[0]=="--emulators") { EmulatorCheck(args[1]); return; }
         if (args.Length==3)
         {
             byte[] original=OfflinePack.Load(args[0]);
@@ -123,6 +196,18 @@ internal static class OfflineTests
         foreach(var result in new[]{DialogResult.No,DialogResult.Cancel})
             Check(Desk.Simulate(right,left,new[]{note1},true,n=>result).Count==0);
         Check(Desk.Simulate(right,left,new[]{note1},true,n=>DialogResult.Yes).Count==2);
+        byte[] anotherHeader=(byte[])entry.Clone();
+        anotherHeader[19]=34;
+        var another=new PakNote(2,anotherHeader,new byte[256]);
+        var combined=source.Insert(another);
+        right.File.Current=combined;
+        Check(Desk.Simulate(right,left,new[]{another,note1},true,n=>DialogResult.Cancel).Count==0);
+        var partialMove=Desk.Simulate(right,left,new[]{another,note1},true,n=>DialogResult.No);
+        Check(new OfflinePack("source",partialMove[right.File]).Notes.Single().Key==note1.Key);
+        Check(new OfflinePack("target",partialMove[left.File]).Notes.Count==2);
+        var large=new PakNote(2,anotherHeader,new byte[121*256]);
+        Reject(()=>Desk.Simulate(null,left,new[]{large},false,n=>DialogResult.Cancel));
+        Check(left.File.Current.SequenceEqual(raw) && right.File.Current.SequenceEqual(combined));
         var encoded=note1.Encode();
         encoded[80]^=1;
         Reject(()=>PakNote.DecodeFile(encoded));
@@ -160,30 +245,12 @@ internal static class OfflineTests
             OfflinePack.Save(temp,raw);
             Reject(()=>OfflinePack.Save(temp,blank));
             Check(OfflinePack.Load(temp).SequenceEqual(raw));
-            using(var window=new OfflineWindow())
+            using(var window=new Desk())
             {
-                var grids=window.Controls.OfType<ListView>().ToArray();
-                var packs=grids.Single(g=>g.CheckBoxes);
-                var notes=grids.Single(g=>!g.CheckBoxes);
-                var buttons=window.Controls.OfType<Button>();
-                var export=buttons.Single(b=>b.Text.StartsWith("Export"));
-                var preview=buttons.Single(b=>b.Text.StartsWith("Preview"));
-                // Force native selection events without displaying the window.
-                foreach(Control control in window.Controls) GC.KeepAlive(control.Handle);
-                window.Populate(new[]{temp});
-                Check(notes.Items.Count==1 && !export.Enabled && !preview.Enabled);
-                notes.Items[0].Selected=true;
-                Check(export.Enabled);
-                Check(packs.Items[0].Checked);
-                packs.Items[0].Checked=false;
-                Check(packs.Items[0].Checked);
+                Initialize(window);
                 OfflinePack.Save(numbered,raw);
-                window.Populate(new[]{numbered,temp});
-                Check(preview.Enabled && !packs.Items[0].Checked);
-                packs.Items[0].Checked=true;
-                Check(!preview.Enabled);
-                packs.Items[0].Checked=false;
-                Check(preview.Enabled);
+                window.Open(false,dir);
+                Check(window.RightPane.File.Name=="F01P01" && window.RightPane.Notes.Items.Count==1);
             }
         }
         finally { File.Delete(temp); File.Delete(numbered); Directory.Delete(dir); }

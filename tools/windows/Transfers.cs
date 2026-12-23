@@ -90,7 +90,7 @@ internal sealed partial class Desk
             Add(side.Buttons,side==LeftPane?"Copy →":"← Copy",delegate { Transfer(side,other,false); });
             Add(side.Buttons,side==LeftPane?"Move →":"← Move",delegate { Transfer(side,other,true); });
             Add(side.Buttons,"Delete",delegate { DeleteNotes(side); });
-            Add(side.Buttons,"Lock / unlock",delegate {
+            Add(side==LeftPane ? layoutTools : browserTools,"Lock / unlock",delegate {
                 PakFiles.Require(side.File!=null,"Select a pack.");
                 side.File.Locked=!side.File.Locked;
                 RefreshAll();

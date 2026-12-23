@@ -64,12 +64,11 @@ internal sealed class PakManager : Form
         restore.Click += delegate { Run(RestoreOne); };
         verify.Click += delegate { Run(Verify); };
 #if CPAK_V02
-        ClientSize = new Size(610, 429);
-        var offline = new Button { Text = "Offline saves...", FlatStyle = FlatStyle.Flat };
-        Style(offline);
-        Place(offline,24,369,175,41);
-        Place(new Label { Text = "Inspect MPKs, copy notes and preview consolidation without a Pico." },216,367,368,54);
-        offline.Click += delegate { using (var window = new OfflineWindow()) window.ShowDialog(this); };
+        FormClosing+=delegate(object sender,FormClosingEventArgs e) {
+            if(expected!=null && MessageBox.Show(this,"Verification is pending. Close and lose the pending comparison?",
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                e.Cancel=true;
+        };
 #endif
         Shown += delegate { Run(RefreshDrive); };
     }

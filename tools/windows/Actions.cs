@@ -46,7 +46,7 @@ internal sealed partial class Desk
     {
         Apply(new Dictionary<PackFile,byte[]> { { file,next } });
     }
-    void Apply(Dictionary<PackFile,byte[]> edits)
+    internal void Apply(Dictionary<PackFile,byte[]> edits)
     {
         edits=edits.Where(x=>!x.Key.Current.SequenceEqual(x.Value)).ToDictionary(x=>x.Key,x=>x.Value);
         if(edits.Count==0) return;
@@ -92,6 +92,11 @@ internal sealed partial class Desk
         RightPane.Controller.Visible=RightPane.File!=null && RightPane.File.Count==4;
         status.Text+="    |    "+AllFiles().Count(f=>f.Changed)+" pending files";
         foreach(ListViewItem row in browser.Items)
-            row.ForeColor=((PackFile)row.Tag).Changed ? System.Drawing.Color.RoyalBlue : System.Drawing.Color.Black;
+        {
+            var file=(PackFile)row.Tag;
+            row.ForeColor=file.Changed ? System.Drawing.Color.RoyalBlue : System.Drawing.Color.Black;
+            string text=(file.Changed?"* ":"")+(file.Locked?"[Locked] ":"")+Path.GetFileName(file.PathName);
+            if(row.Text!=text) row.Text=text;
+        }
     }
 }

@@ -28,6 +28,7 @@ internal static class SaveSession
         if(managed)
         {
             PakFiles.Require(backup.Trusted,"Recovery mode is read-only.");
+            PakFiles.Require(new Collection45(backup.Folder).Trusted,"Backup changed. Reopen it before saving.");
             changes.Add(new Change { PathName=backup.LayoutPath, Before=backup.Layout });
         }
         foreach(var f in files)
@@ -114,7 +115,7 @@ internal sealed partial class Desk
 {
     readonly Stack<Dictionary<PackFile,byte[]>> undo=new Stack<Dictionary<PackFile,byte[]>>();
     Button undoButton,saveButton;
-    void Undo()
+    internal void Undo()
     {
         if(undo.Count==0) return;
         foreach(var change in undo.Pop()) change.Key.Current=change.Value;
