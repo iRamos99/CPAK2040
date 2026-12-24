@@ -10,7 +10,7 @@
 **Phase 4.3 host checks PASS** - [projects, editing sessions and revision history](phase-4-3.md).
 **[4.4A](phase-4-4.md)** passed standalone capture and identity checks. [4.4B experimental HID](phase-4-4B.md) passed host simulation. Read-only USB bench checks passed. Single-pack cold-start verification and interactive ten-pack deployment passed.
 **[4.5 workspace](phase-4-5.md)** passed offscreen Windows tests. Interactive desktop and device checks remain open.
-**[4.6 unified USB](phase-4-6.md)** is in progress on `pack-manager`. 4.6A-D passed host checks. 4.6E standalone installation, read-only checks, safe eject, automatic reconnect and both single-pack and multi-pack pushes with cold-start retention passed. Refusal and recovery checks remain.
+**[4.6 unified USB](phase-4-6.md)** closed for standalone development on `pack-manager`. Host regressions and standalone checks passed for read-only access, safe eject, automatic and manual reconnect, single-pack and multi-pack pushes with cold-start retention, and file-in-use refusals. Physical interrupted-write recovery and full 45-pack deployment remain deferred. Phase 5 requires an assembled board.
 Phases 5–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
 regression baseline. Keep their build artifacts separate from v0.2 builds.
 No device operation, release or push is part of Phases 1–2.
@@ -95,7 +95,7 @@ One deliberate long hold opens a read-only volume containing 45 MPKs,
 DEVICE.BIN and FLASH.BIN alongside HID for confirmed writes. This replaces
 the mode-switching proposal. Follow the [4.6 progress tracker](phase-4-6.md)
 for volume design, firmware, Pack Manager, reconnect and bench acceptance.
-Keep the [4.4B setup procedure](new-pico.md) in effect until validated.
+Use the [4.6 setup guide](new-pico.md) for new boards. The [4.4B procedure](new-pico-4-4B.md) remains available for older firmware.
 
 ## 5. Standard N64 bus and save integrity — assembled board required
 

@@ -13,7 +13,7 @@ internal sealed partial class Desk
 {
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.6 dev";
+        Text="CPAK2040    /    Pack Manager    4.6.0";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
@@ -188,12 +188,37 @@ internal sealed partial class Desk
                     progress.ShowDialog(d);
                     if(!finished) throw new IOException("Ejection was not confirmed. Keep the Pico connected.");
                 }
+                var refusal=failure as Unified.EjectFailure;
+                if(refusal!=null) {
+                    using(var dialog=EjectWarning(refusal)) dialog.ShowDialog(d);
+                    return;
+                }
                 if(failure!=null) throw new IOException(failure.Message,failure);
                 mode="Offline";
                 DeviceState();
                 Forms.MessageBox.Show(d,"Pico safely ejected. You may now disconnect it.","Pack Manager",
                     Forms.MessageBoxButtons.OK,Forms.MessageBoxIcon.Information);
             } finally { ejecting=false; Scan(); }
+        }
+        static Forms.Form EjectWarning(Unified.EjectFailure error)
+        {
+            var dialog=new Forms.Form { Text="Pico still connected",StartPosition=Forms.FormStartPosition.CenterParent,
+                FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,
+                ShowInTaskbar=false,AutoSize=true,AutoSizeMode=Forms.AutoSizeMode.GrowAndShrink,Padding=new Forms.Padding(12) };
+            var panel=new Forms.FlowLayoutPanel {AutoSize=true,FlowDirection=Forms.FlowDirection.TopDown,WrapContents=false};
+            var details=new Forms.TextBox {Multiline=true,ReadOnly=true,Width=400,Height=96,
+                ScrollBars=Forms.ScrollBars.Vertical,Visible=false,Text=error.Details};
+            var toggle=new Forms.Button {Text="Show details",AutoSize=true};
+            toggle.Click+=delegate {
+                details.Visible=!details.Visible;
+                toggle.Text=details.Visible?"Hide details":"Show details";
+            };
+            var ok=new Forms.Button {Text="OK",DialogResult=Forms.DialogResult.OK,Anchor=Forms.AnchorStyles.Right};
+            panel.Controls.AddRange(new Forms.Control[] {new Forms.Label {Text=error.Message,AutoSize=true,
+                MaximumSize=new System.Drawing.Size(400,0)},toggle,details,ok});
+            dialog.Controls.Add(panel);
+            dialog.AcceptButton=dialog.CancelButton=ok;
+            return dialog;
         }
         void DeviceState()
         {

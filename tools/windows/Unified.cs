@@ -31,14 +31,18 @@ internal static class Unified
         using(var hid=new BatchHid()) card.CheckSession(hid.Read());
         return node;
     }
+    internal sealed class EjectFailure : IOException
+    {
+        internal readonly string Details;
+        internal EjectFailure(string message,string details) : base(message) { Details=details; }
+    }
     internal static void CheckEject(uint result,int veto,string name)
     {
         if(result==0) return;
-        string reason=veto==4 || veto==5 || veto==6 ?
-            "Close any open Pico files and applications using the device, then try again." :
-            "Keep it connected. Try Safely Remove Hardware in Windows.";
-        throw new IOException("Windows did not eject the Pico. "+reason+
-            "\r\nWindows status 0x"+result.ToString("X")+", veto "+veto+
+        string reason=result==0x17 && (veto==4 || veto==5 || veto==6) ?
+            "The Pico is in use. Close any files or applications using it, then try ejecting again." :
+            "Windows could not eject the Pico. Keep it connected and try Safely Remove Hardware in Windows.";
+        throw new EjectFailure(reason,"Windows status 0x"+result.ToString("X")+", veto "+veto+
             (String.IsNullOrWhiteSpace(name)?"":" ("+name+")"));
     }
     internal static void Eject()

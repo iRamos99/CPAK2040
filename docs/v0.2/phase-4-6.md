@@ -5,26 +5,23 @@ Baseline `d47ad16` contains Phase 4.5. The [roadmap](roadmap.md) links here
 for implementation and test evidence. This replaces the proposed timed
 three-mode selector and the app-controlled mode switcher.
 
-**Development candidate installed on the standalone test Pico.** Read-only
-checks, single-pack push and automatic reconnect passed.
-The [existing setup guide](new-pico.md) still covers [4.4B](phase-4-4B.md).
-The single-pack and ten-pack HID pushes previously verified on 4.4B are
-regression evidence only.
+**Closed for standalone development on December 24, 2026.** Use the
+[4.6 setup guide](new-pico.md) for new boards and the [historical 4.4B
+guide](new-pico-4-4B.md) for older firmware. Physical interruption testing
+is deferred. N64 integration starts in Phase 5.
 
 ## Progress
 
-| Milestone | Status | Evidence needed to close |
+| Milestone | Status | Coverage and limitations |
 | --- | --- | --- |
 | Architecture and scope | ACCEPTED | One USB session, read-only disk and HID writes |
 | 4.6A — Volume and device contract | PASS (host only) | Independent FAT walk, mapping and rejection tests |
 | 4.6B — Firmware and BOOTSEL | PASS (host only) | Gesture tests, USB callbacks, build and memory report |
 | 4.6C — Pack Manager | PASS (host only) | Detection, backup, restore and project regression tests |
 | 4.6D — Reconnect and verification | PASS (host only) | Failure simulations and fresh-session checks |
-| 4.6E — Standalone bench | PASS (read-only, single and multi-pack pushes, reconnect and both cold starts) | Refusal and recovery checks pending |
+| 4.6E — Standalone bench | PASS (read-only, pushes, automatic and manual reconnect, cold starts and file-in-use refusals) | Interrupted-batch recovery simulated only |
 
-Update this table with PASS, FAIL, BLOCKED or NOT RUN. Append dated results
-below with commit, artifacts, commands, expected and observed behavior,
-and remaining checks. Keep host and hardware results separate.
+The dated results below distinguish automated coverage from hardware tests.
 
 ## User workflow
 
@@ -148,9 +145,9 @@ a write automatically. A software reconnect cannot prove cold-start retention.
 - 2026-12-24 — Design accepted on `pack-manager`. Geometry estimated from
   the existing firmware. Initial design record.
 
-### December 24, 2026 - development candidate
+### Build and regression commands
 
-Working tree based on d47ad16. Use the configured [Windows environment](../development.md).
+Use the configured [Windows environment](../development.md).
 Build the manager first to generate the batch frame fixture.
 
 ~~~powershell
@@ -162,8 +159,10 @@ python tests/run.py .build/phase46/CPAK2040-v02-45-phase4.6-dev.elf --batch
 ~~~
 
 The emulator check uses local fixtures. Artifacts are CPAK2040-v02-45-phase4.6-dev.uf2
-and CPAK2040-Pack-Manager-v02-45-phase4.6-dev.exe. The opt-in firmware enables
+and CPAK2040-Pack-Manager-v02-45-phase4.6.0.exe. The opt-in firmware enables
 HID batch support. Regression builds passed for 40 packs, 45 packs and 4.4B.
+
+### December 24, 2026 - development candidate
 
 - **4.6A PASS on host.** Independent FAT walk, 45 distinct images, raw views,
   all 6,990 sector write refusals, padding, bounds and eject. FAT label
@@ -244,7 +243,6 @@ HID batch support. Regression builds passed for 40 packs, 45 packs and 4.4B.
   Offline status. After reconnect, the same board reported a fresh session,
   F05P09 selected and no pending batch. All 45 MPKs and the complete flash
   matched capture 005848-3606b1 byte for byte.
-- NOT RUN on hardware: refusal with an open MPK handle.
 
 ### December 24, 2026 - Multi-pack preview
 
@@ -270,3 +268,41 @@ HID batch support. Regression builds passed for 40 packs, 45 packs and 4.4B.
   fresh USB session with F05P09 selected and a clear recovery journal.
   All 45 live MPKs and the full 2 MiB flash matched both 011022-e5f897
   and 011343-e8c69a byte for byte. No new Windows Disk Event 51.
+
+### December 24, 2026 - File-in-use refusals
+
+- PASS. With an MPK open in editors, Windows refused safe eject (status
+  0x17, veto 6). Pack Manager displayed the refusal and stayed connected.
+- PASS for the push prerequisite. With an explicit read handle open on
+  F01P05.MPK, the production Unified.Lock call failed with Windows error 5.
+  The test stopped at the lock and sent no batch. Full flash still matched
+  011343-e8c69a. No end-to-end push was attempted during this test.
+
+### December 24, 2026 - Manual fallback, same-session check
+
+- PASS. Invoked the built manager's Unified.Reconnect directly with the
+  live Pico and Test Pico 01 (zero differences). With no USB restart, the
+  unchanged session timed out and returned verification pending with
+  instructions to reconnect, verify and never repeat the push. No batch
+  was sent. This exercises the timeout independently of a physical write.
+- PASS after manual reconnect. Capture 013444-d72abe matched the live
+  device report. Board E66540F0A3599F2B had a fresh session, F05P09
+  selected and a clear journal. Verify project reported 45 equal. All
+  live MPKs and the full 2 MiB flash matched both 011343-e8c69a and
+  013444-d72abe. No physical write was interrupted.
+
+### December 24, 2026 - Closeout
+
+- PASS on the working tree based on `42f7a6a`. Rebuilt the configured
+  phase46 target and ran the Studio build, seven emulator fixtures and
+  the full host suite with the regenerated batch fixture as listed above.
+  The offscreen UI test expanded and collapsed the Windows eject details.
+  The simpler message was tested with simulated vetoes. The physical
+  refusal test used the earlier 4.6 dev UI.
+- The 4.6.0 manager is a desktop-only update. The runtime UF2 still matches
+  the tested image. SHA-256 for the UF2 is
+  `179AC383E13638FA449126CAEC63F8ABB07B5F13CD2630A54F1BC5CEF302D7EE`.
+- NOT RUN on physical hardware: a full 45-pack initialization, the separate
+  Restore one MPK dialog workflow, or an interrupted write. The single-pack
+  bench result used project Push. Retain these checks for a disposable board.
+  Power-loss testing requires separate approval. No N64 bus claims.

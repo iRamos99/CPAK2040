@@ -33,7 +33,7 @@ try {
             if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
             & .\.build\StudioTests.exe
             if ($LASTEXITCODE) { throw 'Workspace tests failed' }
-            $suffix += '-phase4.6-dev'
+            $suffix += '-phase4.6.0'
         }
         elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }

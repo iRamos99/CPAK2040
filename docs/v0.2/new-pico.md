@@ -1,6 +1,7 @@
 # Set up a new Pico with 45 Controller Paks
 
-This guide applies to 4.4B firmware with separate USB modes. [Unified USB](phase-4-6.md) is awaiting bench validation. Continue using three holds for maintenance on 4.4B.
+Use [4.6 unified USB](phase-4-6.md) for this procedure. Boards still running
+4.4B use [separate USB modes](new-pico-4-4B.md).
 
 Use this procedure for a **known fresh original Raspberry Pi Pico** with an
 RP2040, 2 MiB flash and a USB data cable. This is the standalone development
@@ -19,8 +20,8 @@ Use these local files under `artifacts` or build them as described below.
 | File | When to use it |
 | --- | --- |
 | `CPAK2040-v02-PROVISION-45.uf2` | Once, to initialize layout metadata |
-| `CPAK2040-v02-45-phase4.4B-dev.uf2` | Runtime firmware with maintenance and HID push |
-| `CPAK2040-Pack-Manager-v02-45-phase4.5.2.exe` | Windows project manager |
+| `CPAK2040-v02-45-phase4.6-dev.uf2` | Standalone runtime with unified USB |
+| `CPAK2040-Pack-Manager-v02-45-phase4.6.0.exe` | Windows project manager |
 
 The provisioning utility leaves the pack contents alone. The runtime firmware
 does not format packs on startup. Pack Manager creates their filesystems.
@@ -33,20 +34,21 @@ does not format packs on startup. Pack Manager creates their filesystems.
    the utility boots. Wait for repeating half-second LED pulses. A persistent
    solid LED indicates failure. Stop if the success pattern never appears.
 3. Once the pulses confirm completion, reconnect with BOOTSEL held. Confirm
-   RPI-RP2 again. Copy only the 4.4B runtime UF2 and let the board restart.
+   RPI-RP2 again. Copy only the 4.6 runtime UF2 and let the board restart.
 4. Expect one slow blink, a pause and one quick blink for F01P01. Do not
    disconnect during programming. A board starting directly in recovery,
    or showing a persistent solid LED, needs investigation before proceeding.
 
 ## 2. Capture the device and establish its first project
 
-1. After startup, hold BOOTSEL for about two seconds **three times**. Release
-   for about half a second between holds. Wait two seconds after the last one.
-2. Expect **CPAK44READ** with DEVICE.BIN and FLASH.BIN. Cancel any Windows
+1. After startup, hold BOOTSEL **once** until the short blink at about two
+   seconds. Release and wait at least 350 ms without pressing again.
+2. Expect **CPAK46USB** with 45 read-only MPKs, DEVICE.BIN and FLASH.BIN.
+   Explorer can copy files off the Pico. Use Pack Manager for writes. Cancel any Windows
    format or repair prompt. Never copy a raw capture onto RPI-RP2.
-3. Close other manager versions. Launch 4.5.2 and choose **Device → Maintenance**
+3. Close other manager versions. Launch 4.6.0 and choose **Device → Manage device**
    then **Capture / compare**. Confirm the board ID, F01P01, layout 1 and
-   45 standard packs. The 4.4A capture label describes the file format.
+   45 standard packs. The capture format should read **4.6 unified**.
    Keep the verified pre-write recovery folder private and intact.
 4. Enter a recognizable device alias. Choose **Backup as project**, select a
    local parent directory, name the project and confirm pairing. The new
@@ -73,19 +75,25 @@ into the project created from the device.
 
 ## 4. Push once and verify after a restart
 
-1. Keep the standalone Pico connected. Open **Device → Maintenance → Preview
+1. Keep the standalone Pico connected. Open **Device → Manage device → Preview
    push**. If all 45 packs were erased and formatted, expect 45 replacements,
    1,440 KiB and selection F01P01 retained. Stop on conflicts, unknown baseline,
    unexpected targets or a different board ID.
-2. After reviewing and authorizing the physical write, choose **Push**.
+2. The toolbar's **Push to device** opens the management window. Choose
+   **Push** there when ready to write.
    Check the fresh recovery path, device, revision and target list before
    confirming **Write to this Pico**. The disk goes offline during the batch.
-   Keep USB connected until Pack Manager reports firmware completion.
-3. On success, reconnect normally. Confirm F01P01, repeat the three holds,
-   and choose **Device → Maintenance → Verify project**. Expect **45 equal,
-   0 different**. Preview push should now report no writes needed. Eject
-   the maintenance drive when finished.
-4. If the batch fails or power is lost, preserve the original recovery copy
+   Keep USB connected through the automatic restart and verification of
+   all 45 packs. If firmware checks passed but verification timed out,
+   **do not repeat the push**. Reconnect as below and verify manually.
+3. Once idle, close the management window. Choose **Device → Safely eject
+   Pico** if mounted. If Windows refuses, close open files and try again.
+   **Show details** displays the Windows diagnostic. Wait for safe removal
+   confirmation before unplugging a mounted device.
+4. Reconnect normally. Confirm F01P01, enter USB with one hold and choose
+   **Device → Manage device → Verify project**. Expect **45 equal,
+   0 different**. Preview push should report no writes needed. Eject when done.
+5. If the batch fails or power is lost, preserve the original recovery copy
    and saved revision. Follow [interrupted batch recovery](phase-4-4B.md).
    Do not re-provision or downgrade. Physical full-card initialization and
    interrupted-write recovery still need bench validation.
@@ -93,10 +101,7 @@ into the project created from the device.
 ## Building from source
 
 Use the [Windows development environment](../development.md#build-and-test).
-Build the [provisioning target](phase-3.md) and [HID runtime](phase-4-4B.md)
-in separate directories. The runtime output in `.build/phase44b` is called
-`CPAK2040-v02-45-standalone-dev.uf2`. Confirm that its CMake cache has
-`CPAK_BATCH:BOOL=ON` before using it. The standard non-HID build has the
-same output name. The 4.4B filename above is the archived local copy.
-Run `./tools/windows/build.ps1 -Studio` for the manager.
+Build the [provisioning target](phase-3.md) and [4.6 runtime](phase-4-6.md#build-and-regression-commands)
+in separate directories. Use the runtime UF2 from `.build/phase46` with
+`CPAK_UNIFIED:BOOL=ON`. Run `./tools/windows/build.ps1 -Studio` for the manager.
 

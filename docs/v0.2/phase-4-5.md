@@ -90,7 +90,7 @@ checks startup, enlargement, shrinking and restoration through ElementHost.
 ## 4.5.2 bulk formatting
 
 The operator reported a successful 4.5.1 functional run including project edits.
-For [first setup](new-pico.md), create a paired project from the Pico first.
+For [first setup with 4.4B firmware](new-pico-4-4B.md), create a paired project from the Pico first.
 For offline use, **New project** already creates 45 formatted, empty packs.
 Cloning and capturing preserve every original image.
 

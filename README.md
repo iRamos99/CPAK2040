@@ -1,6 +1,6 @@
 # CPAK2040
 
-**[Phase 4.6 unified USB plan and progress](docs/v0.2/phase-4-6.md)** covers one long hold, read-only Explorer access and HID writes. The opt-in 4.6 build passed host checks. Use the existing 4.4B instructions for deployed firmware.
+**[Phase 4.6 unified USB](docs/v0.2/phase-4-6.md)** passed standalone testing on the original Pico. After startup, hold BOOTSEL until the blink at two seconds and release. Copy saves from the read-only CPAK46USB drive or use Pack Manager 4.6.0 for confirmed writes. Keep the Pico disconnected from the controller. N64 bus validation remains open.
 
 **[Set up a new Pico with 45 Controller Paks](docs/v0.2/new-pico.md)**
 

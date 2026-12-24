@@ -92,6 +92,18 @@ internal sealed partial class Desk
                     Check(panel.Text.Contains("Project backup"),"Maintenance project tools");
                 }
                 ui.mode="Unified USB";
+                using(var warning=EjectWarning(new Unified.EjectFailure("In use","veto 6"))) {
+                    warning.StartPosition=System.Windows.Forms.FormStartPosition.Manual;
+                    warning.Location=new System.Drawing.Point(-10000,-10000);
+                    warning.Show();
+                    var controls=warning.Controls[0].Controls;
+                    var toggle=(System.Windows.Forms.Button)controls[1];
+                    Check(!controls[2].Visible,"Eject details hidden initially");
+                    toggle.PerformClick();
+                    Check(controls[2].Visible && controls[2].Text=="veto 6","Eject details shown");
+                    toggle.PerformClick();
+                    Check(!controls[2].Visible,"Eject details collapse");
+                }
                 var unified=ui.BuildDeviceMenu(null);
                 Check(((MenuItem)unified.Items[3]).IsEnabled,"Idle unified eject without project");
                 ui.ejecting=true;

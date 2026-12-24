@@ -1,6 +1,6 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
-The [Phase 4.6 unified USB candidate](phase-4-6.md) has passed host checks. The gesture table below describes the current separate modes until unified firmware passes bench testing.
+[Phase 4.6 unified USB](phase-4-6.md) passed standalone bench testing with 45 standard packs. For older firmware see the [4.4B gesture and setup guide](new-pico-4-4B.md).
 
 **[Set up a new Pico with 45 Controller Paks](new-pico.md)**
 
@@ -17,8 +17,8 @@ See the [development phases](roadmap.md) for implementation and test gates.
 
 ## What the player gets
 
-Each of five folders has nine 32 KiB storage units. The first eight can be
-grouped into larger Controller Paks. **P09 always remains a separate, writable
+Each of five folders has nine 32 KiB storage units. Grouping the first eight
+into larger Controller Paks is planned for a later phase. **P09 always remains a separate, writable
 32 KiB pack.** If a game has trouble with an expanded pack, four short clicks
 select the current folder's P09. This selects a different save image. It never
 splits an expanded pack or transfers a save between filesystems.
@@ -33,19 +33,17 @@ display or wiring is planned.
 | Two short | Next folder, F05 wraps to F01, select P01 | Slow folder number |
 | Three short | Previous folder, F01 wraps to F05, select P01 | Slow folder number |
 | Four short | Select P09 in this folder | Nine fast pulses |
-| Five or more short, four or more long, or mixed | Ignore the entire group | No success signal |
-| One long | Standalone USB backup | Preserve existing USB behavior |
-| Three long | [Read-only maintenance](phase-4-4.md) on 4.4A | CPAK44READ |
-| Two long | Standalone USB restore to the selected logical pack | Preserve existing USB behavior |
+| Five or more short, repeated holds or mixed presses in one group | Ignore the group | No navigation |
+| One hold for at least two seconds | Release for unified USB | One short cue at two seconds |
 
 In the host model, four clicks on P09 identify it again without a
 reload or metadata write. Busy indication takes priority. Finish the entire
 gesture before dispatch, including waiting after the fourth release so a
 fifth press can invalidate it. Never emit intermediate actions.
 
-Keep the tested timing: debounce both edges for 25 ms, group short presses
-for 350 ms and long presses for 1,000 ms after release. A debounced hold of
-at least 1,500 ms is long. A new press starting before expiry holds the group
+Debounce both edges for 25 ms. Group presses for 350 ms after release.
+A tap lasts less than 350 ms. Holds from 350 ms to just under two seconds
+invalidate the group. A new press starting before expiry holds the group
 open. At expiry it starts a new group. Use wrap-safe monotonic timing.
 Fast pulses are 120 ms on/off and slow pulses are 300 ms on/off. At startup
 show the saved folder, 600 ms dark, then the logical pack. Replace stale
@@ -133,9 +131,10 @@ single-unit snapshot alone makes a multi-unit transaction safe.
 
 Use USB only with the controller disconnected. Backup exposes one read-only
 file per logical pack, including all five P09s, with the exact image size.
-Capture the layout with full backups. Restore targets only the captured
-logical pack and accepts exactly its size. Preserve coverage tracking,
-failed-transfer isolation, verified in-place replacement and fresh readback.
+Capture the layout with full backups. In 4.6, use **Device → Manage device**
+for verified captures and reviewed project pushes. **Restore one MPK** stages
+one 32 KiB image in a matching paired project. Physical writes require
+separate confirmation. Verify all 45 images after reconnecting.
 Pack Manager must reject ambiguous devices, incompatible firmware, stale
 layouts and size mismatches. No writable general-purpose USB disk.
 

@@ -47,7 +47,9 @@ internal static class MaintenanceTests
         Reject(()=>Unified.EjectId(pendingCard));
         Unified.CheckEject(0,0,"");
         try { Unified.CheckEject(0x17,5,"Explorer"); Check(false); }
-        catch(IOException ex) { Check(ex.Message.Contains("Explorer") && ex.Message.Contains("Close")); }
+        catch(Unified.EjectFailure ex) { Check(ex.Details.Contains("Explorer") && !ex.Message.Contains("Explorer") && ex.Message.Contains("Close")); }
+        try { Unified.CheckEject(0x17,6,@"STORAGE\Volume"); Check(false); }
+        catch(Unified.EjectFailure ex) { Check(ex.Message.Contains("in use") && !ex.Message.Contains("STORAGE") && ex.Details.Contains("veto 6")); }
         try { Unified.CheckEject(0x33,0,""); Check(false); }
         catch(IOException ex) { Check(ex.Message.Contains("Keep it connected")); }
         before.VerifyViews(before.Pack);
