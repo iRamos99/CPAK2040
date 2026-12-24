@@ -1,5 +1,7 @@
 # CPAK2040
 
+**[Phase 4.6 unified USB plan and progress](docs/v0.2/phase-4-6.md)** covers one long hold, read-only Explorer access and HID writes. The opt-in 4.6 build passed host checks. Use the existing 4.4B instructions for deployed firmware.
+
 **[Set up a new Pico with 45 Controller Paks](docs/v0.2/new-pico.md)**
 
 [Phase 4.5 desktop workspace](docs/v0.2/phase-4-5.md) adds a WPF pack matrix and dual inspectors. Build with `./tools/windows/build.ps1 -Studio`.

@@ -14,10 +14,15 @@ enum { FILE_COUNT = BANKS, FILES_PER_FOLDER = PACKS_PER_FOLDER,
 enum {
     BLOCK = 512, SPC = 4, BLOCKS = PAK_SIZE / BLOCK, CHAIN = BLOCKS / SPC,
     DIR_PER_BLOCK = BLOCK / 32,
-    FAT_BLOCKS = ((FILE_COUNT * CHAIN + 2) * 3 + 2 * BLOCK - 1) / (2 * BLOCK),
-    ROOT_BLOCKS = (FILE_COUNT + 1 + DIR_PER_BLOCK - 1) / DIR_PER_BLOCK,
+#ifdef CPAK_UNIFIED
+    EXTRA_FILES = 2, EXTRA_CLUSTERS = 1 + FLASH_BYTES / (BLOCK * SPC),
+#else
+    EXTRA_FILES = 0, EXTRA_CLUSTERS = 0,
+#endif
+    FAT_BLOCKS = ((FILE_COUNT * CHAIN + EXTRA_CLUSTERS + 2) * 3 + 2 * BLOCK - 1) / (2 * BLOCK),
+    ROOT_BLOCKS = (FILE_COUNT + EXTRA_FILES + 1 + DIR_PER_BLOCK - 1) / DIR_PER_BLOCK,
     ROOT_LBA = 1 + FAT_BLOCKS, HEADER = ROOT_LBA + ROOT_BLOCKS,
-    DISK_BLOCKS = HEADER + FILE_COUNT * BLOCKS
+    DISK_BLOCKS = HEADER + FILE_COUNT * BLOCKS + EXTRA_CLUSTERS * SPC
 };
 typedef struct {
     uint8_t header[HEADER * BLOCK], image[PAK_SIZE], seen[PAK_SIZE / 8];
@@ -30,6 +35,7 @@ typedef struct {
 
 #ifdef CPAK_V02
 bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const uint8_t *flash);
+bool msc_read_active(void);
 bool restore_reset_due(uint32_t now);
 #endif
 

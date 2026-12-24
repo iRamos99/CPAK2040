@@ -10,6 +10,7 @@ internal sealed class BatchSender
     readonly byte[] plan=new byte[256];
     readonly byte[][] images;
     readonly byte[] crc;
+    readonly ulong session;
     readonly bool[] changed=new bool[45];
     internal readonly bool Resume;
     internal readonly string Summary;
@@ -25,6 +26,7 @@ internal sealed class BatchSender
         var preview=new PushPreview(card,project,folder);
         images=project.Files.Select(f=>(byte[])f.Current.Clone()).ToArray();
         Board=card.Report.Skip(8).Take(8).ToArray();
+        session=card.Session;
         crc=card.Report.Skip(40).Take(4).ToArray();
         Encoding.ASCII.GetBytes("CPB1").CopyTo(plan,0);
         Board.CopyTo(plan,4);
@@ -68,7 +70,7 @@ internal sealed class BatchSender
     internal void CheckHello(byte[] hello)
     {
         PakFiles.Require(hello.Length==64 && Encoding.ASCII.GetString(hello,0,4)=="HID1" &&
-            hello[4]==(Resume?1:0) && hello.Skip(8).Take(8).Any(x=>x!=0) &&
+            (session==0 || session==BitConverter.ToUInt64(hello,8)) && hello[4]==(Resume?1:0) && hello.Skip(8).Take(8).Any(x=>x!=0) &&
             Board.SequenceEqual(hello.Skip(16).Take(8)) && crc.SequenceEqual(hello.Skip(24).Take(4)) &&
             BitConverter.ToUInt32(hello,60)==CardSnapshot.Crc(hello,0,60),"Wrong, stale or inactive HID session.");
     }

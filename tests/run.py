@@ -33,6 +33,12 @@ subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Icode","-DCPAK_V0
                 "code/volume.c","code/device45.c","tests/device45.c","-o",device45],check=True)
 subprocess.run([device45],check=True)
 subprocess.run([sys.executable,"tests/fat.py"],check=True)
+unified = out / ("unified.exe" if os.name=="nt" else "unified")
+subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Itests/usb_stub","-Icode",
+                "-DCPAK_V02","-DCPAK_UNIFIED","code/layout.c","code/config.c","code/pak.c",
+                "code/navigation.c","code/volume.c","code/msc_disk.c","tests/unified.c","-o",unified],check=True)
+subprocess.run([unified],check=True)
+subprocess.run([sys.executable,"tests/unified.py"],check=True)
 subprocess.run([sys.executable,"tests/offline.py"],check=True)
 
 from tempfile import TemporaryDirectory
@@ -58,6 +64,12 @@ if len(sys.argv) > 1:
         subprocess.run(["gcc","-std=c11","-O2","-Wall","-Wextra","-Werror","-Icode",
                         "code/batch.c","tests/batch.c","-o",binary],check=True)
         subprocess.run([binary],check=True)
+        if "phase4.6" in elf.name:
+            binary = out / ("unified_hid.exe" if os.name=="nt" else "unified_hid")
+            subprocess.run(["gcc","-std=c11","-O2","-Wall","-Wextra","-Werror","-Itests/usb_stub","-Icode",
+                            "-DCPAK_V02","-DCPAK_UNIFIED","code/layout.c","code/volume.c","code/msc_disk.c",
+                            "code/batch.c","code/batch_usb.c","tests/unified_hid.c","-o",binary],check=True)
+            subprocess.run([binary],check=True)
     verify(raw,uf2,limit=limit)
     for fmt in ("ELF","UF2"):
         a,b = bytearray(raw),bytearray(uf2)

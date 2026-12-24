@@ -1,5 +1,7 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
+The [Phase 4.6 unified USB candidate](phase-4-6.md) has passed host checks. The gesture table below describes the current separate modes until unified firmware passes bench testing.
+
 **[Set up a new Pico with 45 Controller Paks](new-pico.md)**
 
 [Phase 4.3 Pack Manager](phase-4-3.md) supports local projects, multi-folder edits and revision history.

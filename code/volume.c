@@ -27,9 +27,10 @@ static void link_cluster(uint8_t *fat, unsigned id, unsigned next) {
 // The maintenance disk is a different, read-only FAT12 volume. A single
 // cluster holds the report. The rest maps the exact physical flash image.
 enum {
-    SNAP_CLUSTERS = 1 + FLASH_BYTES / (BLOCK * SPC),
+    MPK_CLUSTERS = EXTRA_FILES ? FILE_COUNT*CHAIN : 0,
+    SNAP_CLUSTERS = MPK_CLUSTERS + 1 + FLASH_BYTES / (BLOCK * SPC),
     SNAP_FAT = ((SNAP_CLUSTERS + 2)*3 + 2*BLOCK - 1)/(2*BLOCK),
-    SNAP_ROOT = 1 + SNAP_FAT, SNAP_DATA = SNAP_ROOT + 1,
+    SNAP_ROOT = 1 + SNAP_FAT, SNAP_DATA = SNAP_ROOT + (EXTRA_FILES ? ROOT_BLOCKS : 1),
     SNAP_BLOCKS = SNAP_DATA + SNAP_CLUSTERS * SPC
 };
 _Static_assert(SNAP_DATA <= (unsigned)HEADER && SNAP_CLUSTERS < 4085 &&
@@ -60,6 +61,11 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     v->snapshot=flash;
     v->data=SNAP_DATA;
     uint8_t *boot=v->header, *fat=boot+BLOCK, *root=boot+SNAP_ROOT*BLOCK;
+#ifdef CPAK_UNIFIED
+    word32(boot+39,0x4601);
+    memcpy(boot+43,"CPAK46USB  ",11);
+    memcpy(root,boot+43,11);
+#else
     memset(fat,0,sizeof v->header-BLOCK);
     put16(boot+17,DIR_PER_BLOCK);
     put16(boot+19,SNAP_BLOCKS);
@@ -70,19 +76,20 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     root[11]=8;
     link_cluster(fat,0,0xff8);
     link_cluster(fat,1,0xfff);
-    link_cluster(fat,2,0xfff);
-    for(unsigned c=3;c<=SNAP_CLUSTERS+1;++c)
+#endif
+    link_cluster(fat,MPK_CLUSTERS+2,0xfff);
+    for(unsigned c=MPK_CLUSTERS+3;c<=SNAP_CLUSTERS+1;++c)
         link_cluster(fat,c,c==SNAP_CLUSTERS+1 ? 0xfff : c+1);
     for(unsigned i=0;i<2;++i) {
-        uint8_t *entry=root+32*(i+1);
+        uint8_t *entry=root+32*(i+1+(EXTRA_FILES?FILE_COUNT:0));
         memcpy(entry,i?"FLASH   BIN":"DEVICE  BIN",11);
         entry[11]=0x21;
         put16(entry+24,0x21);
-        put16(entry+26,i+2);
+        put16(entry+26,MPK_CLUSTERS+i+2);
         word32(entry+28,i?FLASH_BYTES:64);
     }
     uint8_t *r=v->image;
-    memcpy(r,"CPAK44A1",8);
+    memcpy(r,EXTRA_FILES?"CPAK46U1":"CPAK44A1",8);
     memcpy(r+8,id,8);
     word32(r+16,FLASH_BYTES);
     word32(r+20,UNIT_BASE);
@@ -91,7 +98,7 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     word32(r+32,1); // standard layout generation
     word32(r+36,selected);
     word32(r+40,crc32_bytes(flash,FLASH_BYTES));
-    word32(r+44,1); // capability bitmap: read only
+    word32(r+44,EXTRA_FILES?7:1); // snapshot, MPK views, HID batch
     word32(r+60,crc32_bytes(r,60));
     return true;
 }
@@ -107,6 +114,9 @@ unsigned capacity(const Volume *v) {
 
 bool mount_volume(Volume *v, bool writable, unsigned target) {
     memset(v, 0, sizeof *v);
+#ifdef CPAK_UNIFIED
+    if (writable) { v->ejected=true; return false; }
+#endif
     if (target >= FILE_COUNT) {
         v->ejected = true;
         return false;
@@ -143,7 +153,7 @@ bool mount_volume(Volume *v, bool writable, unsigned target) {
             entry[2] += i / FILES_PER_FOLDER;
             entry[5] += i % FILES_PER_FOLDER;
         }
-        entry[11] = 0x20;
+        entry[11] = EXTRA_FILES ? 0x21 : 0x20;
         put16(entry + 24, 0x21);
         unsigned first = 2 + i * CHAIN;
         put16(entry + 26, first);
@@ -165,6 +175,9 @@ static bool valid(const Volume *v, uint32_t lba, uint32_t offset, uint32_t n) {
 }
 
 bool disk_read(const Volume *v, uint32_t lba, uint32_t offset, void *out, uint32_t n) {
+#ifdef CPAK_UNIFIED
+    if (!v->snapshot) return false;
+#endif
     if (!valid(v,lba,offset,n)) return false;
     uint32_t pos = lba * BLOCK + offset, start = v->data * BLOCK;
     uint8_t *dst = out;
@@ -175,8 +188,13 @@ bool disk_read(const Volume *v, uint32_t lba, uint32_t offset, void *out, uint32
             take = start - pos;
             src = v->header + pos;
 #ifdef CPAK_V02
+#ifdef CPAK_UNIFIED
+        } else if (pos-start<FILE_COUNT*UNIT_BYTES) {
+            src=v->snapshot+UNIT_BASE+(pos-start);
+            take=FILE_COUNT*UNIT_BYTES-(pos-start);
+#endif
         } else if (v->snapshot) {
-            unsigned within=pos-start;
+            unsigned within=pos-start-MPK_CLUSTERS*SPC*BLOCK;
             if(within<SPC*BLOCK) {
                 src=v->image+within;
                 take=SPC*BLOCK-within;
@@ -212,6 +230,12 @@ bool disk_read(const Volume *v, uint32_t lba, uint32_t offset, void *out, uint32
     return true;
 }
 
+#ifdef CPAK_UNIFIED
+bool disk_write(Volume *v,uint32_t lba,uint32_t offset,const uint8_t *in,uint32_t n) {
+    (void)v; (void)lba; (void)offset; (void)in; (void)n;
+    return false;
+}
+#else
 // Explorer may write all three directory sectors just to touch timestamps
 // or create/remove a zero-length entry. Only MEMPAK may own data clusters.
 static bool directory_write(Volume *v, unsigned lba, const uint8_t *in, unsigned n) {
@@ -302,3 +326,4 @@ reject:
     if (v->covered || lba >= v->data) v->failed = true;
     return false;
 }
+#endif

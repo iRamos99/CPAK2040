@@ -16,10 +16,18 @@ static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurabl
     Action result = NONE;
     // A subsequent edge can bounce across the deadline. In the configurable
     // decoder, require stable up time before treating that press as noise.
+    unsigned gap=b->held_long ? LONG_GAP : SHORT_GAP;
+#ifdef CPAK_UNIFIED
+    if(configurable) gap=SHORT_GAP;
+#endif
     bool settled = !configurable || now - b->edge >= DEBOUNCE_MS;
     if (settled && !b->down && !b->raw && b->count &&
-        now - b->released >= (b->held_long ? LONG_GAP : SHORT_GAP)) {
+        now - b->released >= gap) {
         if (!b->invalid) {
+#ifdef CPAK_UNIFIED
+            if(configurable && b->held_long) result=MAINTENANCE;
+            else
+#endif
             if (b->held_long) result = b->count == 1 ? BACKUP : b->count == 2 ? RESTORE : MAINTENANCE;
             else if (b->count == 1) result = NEXT;
             else if (b->count == 2) result = FORWARD;
@@ -37,8 +45,19 @@ static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurabl
     b->down = raw;
     if (raw) {
         b->pressed = now;
+#ifdef CPAK_UNIFIED
+        if(configurable) b->pressed=b->edge+DEBOUNCE_MS;
+#endif
     } else {
         bool long_press = now - b->pressed >= HOLD_MS;
+#ifdef CPAK_UNIFIED
+        if(configurable) {
+            // raw release edge and debounced press use matching debounce offsets
+            uint32_t duration=b->edge+DEBOUNCE_MS-b->pressed;
+            long_press=duration>=USB_HOLD_MS;
+            if((!long_press && duration>=TAP_LIMIT_MS) || (long_press && b->count)) b->invalid=true;
+        }
+#endif
         if (b->count && b->held_long != long_press) b->invalid = true;
         b->held_long = long_press;
         if (b->count <= short_limit) ++b->count;

@@ -120,4 +120,4 @@ raw MPK restore still requires the writable restore volume. The manager
 polls mounted volumes every three seconds and dismisses a stale menu when
 the detected mode changes. Device detection does not switch firmware modes.
 
-See the [proposed BOOTSEL and USB transitions](phase-4-6.md).
+See the [unified USB plan and progress tracker](phase-4-6.md).

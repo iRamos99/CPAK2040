@@ -19,6 +19,10 @@
 #include "tusb.h"
 #ifdef CPAK_V02
 #include "pico/unique_id.h"
+#ifdef CPAK_UNIFIED
+#include "batch.h"
+#include "hardware/structs/watchdog.h"
+#endif
 char usb_serial[22]="CPAK";
 #endif
 
@@ -116,12 +120,20 @@ void enter_usb(Action mode, unsigned target) {
     pico_get_unique_board_id(&id);
     pico_get_unique_board_id_string(usb_serial+4,17);
     // Separate volume geometry from the legacy backup/restore disk cache.
+#ifdef CPAK_UNIFIED
+    if(mode!=MAINTENANCE) return;
+    usb_serial[20]='U';
+    if(!mount_maintenance(&usb,target,id.id,(const uint8_t *)XIP_BASE)) return;
+#else
     usb_serial[20]=mode==MAINTENANCE ? 'M' : 'P';
     if (mode==MAINTENANCE) {
         if (!mount_maintenance(&usb,target,id.id,(const uint8_t *)XIP_BASE)) return;
     } else
 #endif
+#endif
+#ifndef CPAK_UNIFIED
     if (!mount_volume(&usb, mode == RESTORE, target)) return;
+#endif
     gpio_put(LED_INT,false);
     board_init();
     tusb_init();
@@ -131,6 +143,14 @@ void enter_usb(Action mode, unsigned target) {
 #endif
     while (true) {
         tud_task();
+#ifdef CPAK_UNIFIED
+        if(batch_return_due(millis_now())) {
+            tud_disconnect();
+            watchdog_hw->scratch[0]=USB_RETURN_MAGIC;
+            watchdog_reboot(0,0,600);
+            while(true) tight_loop_contents();
+        }
+#endif
 #ifdef CPAK_V02
         if (restore_reset_due(millis_now())) {
 #else

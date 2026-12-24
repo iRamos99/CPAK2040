@@ -67,6 +67,9 @@ extern uint32_t millis_now(void);
 static bool status_sent, reading;
 static uint32_t last_status;
 
+#ifdef CPAK_UNIFIED
+bool msc_read_active(void) { return reading; }
+#endif
 bool restore_reset_due(uint32_t now) {
     return usb_volume()->committed && status_sent && !reading && now - last_status >= 500;
 }
@@ -108,7 +111,7 @@ void tud_msc_write10_complete_cb(uint8_t lun) {
 
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buf, uint32_t n) {
 #ifdef CPAK_V02
-    if (!lun) reading = true;
+    if (!lun && !usb_volume()->ejected) reading = true;
 #endif
     if (!lun && disk_read(usb_volume(),lba,offset,buf,n)) return (int32_t)n;
     tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x21,0);

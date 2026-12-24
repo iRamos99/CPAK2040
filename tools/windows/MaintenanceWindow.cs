@@ -18,11 +18,13 @@ internal sealed class MaintenanceWindow : Form
     string folder;
 
     readonly Desk desk;
+    readonly int single;
     internal string CreatedFolder;
 
-    internal MaintenanceWindow(Desk desk,Collection45 backup,bool projectTools=false)
+    internal MaintenanceWindow(Desk desk,Collection45 backup,bool projectTools=false,int single=-1)
     {
         this.desk=desk;
+        this.single=single;
         open=backup;
         Text=projectTools?"CPAK2040   /   Project backup and restore":"CPAK2040   /   Maintenance";
         Font=new Font("Segoe UI",10);
@@ -32,13 +34,21 @@ internal sealed class MaintenanceWindow : Form
         StartPosition=FormStartPosition.CenterParent;
         Padding=new Padding(12);
         var header=new FlowLayoutPanel { Dock=DockStyle.Top,Height=75 };
-        header.Controls.Add(new Label {Text="Three long BOOTSEL holds   •   Standalone Pico only   •   Push requires 4.4B firmware and confirmation",
+        header.Controls.Add(new Label {Text="One hold for unified USB, three for legacy   •   Standalone Pico only   •   Confirm all writes",
             Width=760,Height=30});
         header.Controls.Add(new Label {Text="Device alias",Width=100,Height=30});
         header.Controls.Add(alias);
         Controls.Add(report);
         Controls.Add(header);
         Controls.Add(buttons);
+        if(single>=0) {
+            Text="Restore "+PakFiles.Name(single);
+            Add("Preview push",PreviewPush);
+            Add("Review and restore...",Push);
+            report.Text="Saved the local revision. Review the single target "+PakFiles.Name(single)+
+                " before confirming. Closing this window leaves the Pico unchanged.";
+            return;
+        }
         Add("Capture / compare",CaptureCard);
         Add("Backup as project",BackupAsProject);
         if(!projectTools) Add("Pair / rename",Pair);
@@ -85,7 +95,7 @@ internal sealed class MaintenanceWindow : Form
         card=read;
         folder=saved;
         report.Text="Board   "+card.Board+"    /    Active   "+PakFiles.Name(card.Selected)+
-            "\r\nCapture format   4.4A   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
+            "\r\nCapture format   "+(card.Unified?"4.6 unified":"4.4A")+"   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
         if(card.PendingBatch) report.AppendText("Recovery required. Open the original paired revision and use Push to review a resume.\r\n");
         alias.Text="Pico "+card.Board.Substring(12);
         if(open==null || open.Project==null) return;
@@ -116,7 +126,10 @@ internal sealed class MaintenanceWindow : Form
         try {
             Saved();
             CaptureCard();
-            var sender=new BatchSender(card,Saved(),folder);
+            var expected=Saved();
+            if(single>=0) Desk.CheckSingleTarget(card,expected,single);
+            var sender=new BatchSender(card,expected,folder);
+            var before=card;
             using(var hid=new BatchHid()) {
                 byte[] hello=hid.Read();
                 sender.CheckHello(hello);
@@ -136,14 +149,34 @@ internal sealed class MaintenanceWindow : Form
                     if(confirm.ShowDialog(this)!=DialogResult.Yes) return;
                 }
                 CheckCaptureCard();
-                var reviewed=new BatchSender(card,Saved(),folder);
+                var current=Saved();
+                if(single>=0) Desk.CheckSingleTarget(card,current,single);
+                var reviewed=new BatchSender(card,current,folder);
                 PakFiles.Require(sender.Summary==reviewed.Summary && hello.SequenceEqual(hid.Read()),"Review expired.");
                 report.Text="Writing batch. Keep the Pico connected.\r\nRecovery copy   "+folder;
-                card=null;
-                var progress=new Progress<int>(i=>Text="Maintenance   /   Writing "+PakFiles.Name(i));
-                await System.Threading.Tasks.Task.Run(()=>sender.Send(hello,hid.Exchange,((IProgress<int>)progress).Report));
-                report.AppendText("\r\nFirmware checks passed. Verification pending. Reconnect in maintenance mode and use Verify project.");
+                using(Unified.Lock(before)) {
+                    PakFiles.Require(hello.SequenceEqual(hid.Read()),"Device session changed.");
+                    card=null;
+                    var progress=new Progress<int>(i=>Text="Writing "+PakFiles.Name(i));
+                    await System.Threading.Tasks.Task.Run(()=>sender.Send(hello,hid.Exchange,((IProgress<int>)progress).Report));
+                }
             }
+            if(!before.Unified) {
+                report.AppendText("\r\nFirmware checks passed. Verification pending. Reconnect in maintenance mode and use Verify project.");
+                return;
+            }
+            report.AppendText("\r\nFirmware checks passed. Waiting for fresh USB readback. Do not repeat the push.");
+            Text="Verifying all packs";
+            var next=await Unified.Reconnect(before,expected);
+            var verified=Saved();
+            before.CheckReconnect(next,verified);
+            var binding=Pairing.Load(verified.Project);
+            PakFiles.Require(binding!=null && binding.Board==next.Board,"Pairing changed. Verification pending.");
+            string saved=next.Save(recovery);
+            Pairing.Bind(verified.Project,next.Board,binding.Alias,true);
+            card=next;
+            folder=saved;
+            report.AppendText("\r\nVerified all 45 packs, selection and layout.\r\nPost-write capture   "+folder);
         } catch(Exception e) {
             MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         } finally {
@@ -158,9 +191,11 @@ internal sealed class MaintenanceWindow : Form
         Saved();
         CaptureCard();
         PakFiles.Require(!card.PendingBatch,"Use Push to review recovery of the pending batch.");
-        var preview=new PushPreview(card,Saved(),folder);
+        var project=Saved();
+        if(single>=0) Desk.CheckSingleTarget(card,project,single);
+        var preview=new PushPreview(card,project,folder);
         var live=CardSnapshot.Capture();
-        report.Text="PREVIEW ONLY    /    Push requires 4.4B firmware and confirmation or pairing updates\r\n"+
+        report.Text="PREVIEW ONLY    /    No device writes or pairing updates\r\n"+
             preview.Run(live,Saved());
         report.SelectionStart=0;
         report.ScrollToCaret();

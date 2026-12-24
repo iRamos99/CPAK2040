@@ -84,12 +84,25 @@ internal sealed partial class Desk
                     ui.mode=mode;
                     ui.DeviceState();
                     var menu=ui.BuildDeviceMenu(null);
+                    Check(!((MenuItem)menu.Items[3]).IsEnabled,mode+" eject disabled");
                     Check(((MenuItem)menu.Items[0]).IsEnabled==(mode=="Maintenance"),mode+" maintenance menu");
                     Check(((MenuItem)menu.Items[1]).IsEnabled==(mode=="Maintenance" || mode=="Backup" || mode=="Restore"),mode+" backup menu");
                 }
                 using(var panel=new MaintenanceWindow(desk,null,true)) {
                     Check(panel.Text.Contains("Project backup"),"Maintenance project tools");
                 }
+                ui.mode="Unified USB";
+                var unified=ui.BuildDeviceMenu(null);
+                Check(((MenuItem)unified.Items[3]).IsEnabled,"Idle unified eject without project");
+                ui.ejecting=true;
+                Check(!ui.CanEject(),"No double eject");
+                ui.ejecting=false;
+                using(var busy=new System.Windows.Forms.Form()) {
+                    desk.AddOwnedForm(busy);
+                    Check(!ui.CanEject(),"No eject during device operation");
+                    desk.RemoveOwnedForm(busy);
+                }
+                Check(((MenuItem)unified.Items[0]).IsEnabled && !((MenuItem)unified.Items[1]).IsEnabled,"Unified needs project for restore");
                 ui.mode="Offline";
                 Console.WriteLine("PASS device menu states and project backup dialog");
                 ui.light=false;
@@ -99,6 +112,11 @@ internal sealed partial class Desk
                 desk.Navigate(Path.Combine(folder,"TestCreate01.mpk"));
                 ui.Refresh();
                 Check(ui.lists[0].Items.Count==3 && ui.files.Items.Count==7 && desk.RightPane.File.Name=="TESTCREATE01","Open");
+                ui.mode="Unified USB";
+                Check(((MenuItem)ui.BuildDeviceMenu(null).Items[1]).IsEnabled,"Unified restore enabled");
+                using(var restore=new MaintenanceWindow(desk,desk.Backup,false,44))
+                    Check(restore.Text.Contains("F05P09"),"Single restore target");
+                ui.mode="Offline";
                 ui.lists[0].SelectedIndex=0;
                 Check(ui.copy.IsEnabled,"Copy enabled");
                 ui.Render("dark",1344,756);

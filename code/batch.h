@@ -1,5 +1,9 @@
 ﻿#pragma once
 #include "layout.h"
+#ifdef CPAK_UNIFIED
+#define USB_RETURN_MAGIC 0x43505536u
+bool batch_return_due(uint32_t now);
+#endif
 
 enum { LOG_A=LAYOUT_BASE-2*LAYOUT_SECTOR, LOG_B=LOG_A+LAYOUT_SECTOR,
        SCRATCH=LOG_A-UNIT_BYTES, PLAN_SIZE=256, FRAME=64 };

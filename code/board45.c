@@ -6,6 +6,10 @@
 
 #ifdef CPAK_BATCH
 #include "batch.h"
+#ifdef CPAK_UNIFIED
+#include "hardware/watchdog.h"
+#include "hardware/structs/watchdog.h"
+#endif
 #define STORAGE_LIMIT SCRATCH
 #else
 #define STORAGE_LIMIT LAYOUT_BASE
@@ -82,14 +86,30 @@ static void run(void) {
     if (!nav_start(&nav,io,1,images[0],images[1],UNIT_BYTES,millis_now()) ||
         nav.config.generation != STANDARD_GENERATION) return;
 #ifdef CPAK_BATCH
-    if(batch_pending((const uint8_t *)XIP_BASE)) {
+    bool return_usb=false;
+#ifdef CPAK_UNIFIED
+    return_usb=watchdog_caused_reboot() && watchdog_hw->scratch[0]==USB_RETURN_MAGIC;
+    watchdog_hw->scratch[0]=0;
+#endif
+    if(return_usb || batch_pending((const uint8_t *)XIP_BASE)) {
         if(nav.status==MIRRORED) enter_usb(MAINTENANCE,nav.choice.bank);
         return;
     }
 #endif
+#ifdef CPAK_UNIFIED
+    bool released=false;
+    uint32_t last_down=millis_now();
+#endif
     while (true) {
         bool down = getBootSelButton();
         uint32_t now = millis_now();
+#ifdef CPAK_UNIFIED
+        if(!released) {
+            if(down) last_down=now;
+            released=now-last_down>=DEBOUNCE_MS;
+            down=false;
+        }
+#endif
         Action a = nav_poll(&nav,down,now);
         gpio_put(LED_PIN,nav_light(&nav,now));
         if (a == MAINTENANCE && nav.status != MIRRORED) return;

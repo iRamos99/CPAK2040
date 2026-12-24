@@ -53,16 +53,20 @@ internal static class PakFiles
     static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInfoNative info);
 
 #if CPAK_V02
-    internal static void CheckMaintenance(string root)
+    internal const string UnifiedLabel="CPAK46USB";
+    internal static bool CheckMaintenance(string root)
     {
         var drive=new DriveInfo(root);
-        uint serial, max, flags;
+        uint serial=0, max, flags;
         var label=new StringBuilder(64);
         var format=new StringBuilder(32);
-        Require(drive.DriveType==DriveType.Removable && drive.IsReady && drive.TotalSize==2099200 &&
-            GetVolumeInformation(root,label,64,out serial,out max,out flags,format,32) &&
-            label.ToString()=="CPAK44READ" && format.ToString()=="FAT" && serial==0x4401 &&
-            (flags & 0x80000)!=0,"Expected the read-only Phase 4.4 maintenance volume.");
+        Require(drive.DriveType==DriveType.Removable && drive.IsReady && GetVolumeInformation(root,label,64,out serial,out max,out flags,format,32) &&
+            format.ToString()=="FAT" && (flags & 0x80000)!=0,"Expected a read-only removable FAT volume.");
+        bool unified=label.ToString()==UnifiedLabel;
+        Require(unified ? (serial==0x4601 && drive.TotalSize==1745*2048) :
+            (label.ToString()=="CPAK44READ" && serial==0x4401 && drive.TotalSize==2099200),
+            "Unexpected CPAK volume identity or size.");
+        return unified;
     }
 
     internal static string Identity(string path)

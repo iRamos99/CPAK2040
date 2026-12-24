@@ -1,5 +1,7 @@
 # Set up a new Pico with 45 Controller Paks
 
+This guide applies to 4.4B firmware with separate USB modes. [Unified USB](phase-4-6.md) is awaiting bench validation. Continue using three holds for maintenance on 4.4B.
+
 Use this procedure for a **known fresh original Raspberry Pi Pico** with an
 RP2040, 2 MiB flash and a USB data cable. This is the standalone development
 firmware. Keep the board disconnected from the N64 controller throughout.

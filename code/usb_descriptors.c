@@ -73,7 +73,7 @@ uint8_t const * tud_descriptor_device_cb(void)
 #ifdef CPAK_BATCH
   extern char usb_serial[];
   static tusb_desc_device_t disk;
-  if(usb_serial[20]!='M') {
+  if(usb_serial[20]!='M' && usb_serial[20]!='U') {
     disk=desc_device;
     disk.idProduct=0x4002;
     return (uint8_t const *)&disk;
@@ -198,7 +198,7 @@ uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
 #else
 #ifdef CPAK_BATCH
   extern char usb_serial[];
-  if(usb_serial[20]=='M') return maintenance_config;
+  if(usb_serial[20]=='M' || usb_serial[20]=='U') return maintenance_config;
 #endif
   return desc_fs_configuration;
 #endif

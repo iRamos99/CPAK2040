@@ -13,7 +13,7 @@ internal sealed partial class Desk
 {
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.5.3";
+        Text="CPAK2040    /    Pack Manager    4.6 dev";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
@@ -109,13 +109,15 @@ internal sealed partial class Desk
             timer.Start();
             Scan();
         }
-        bool scanning;
+        bool scanning,ejecting;
+        System.Threading.Tasks.Task<string> scanTask;
         async void Scan()
         {
-            if(scanning) return;
+            if(scanning || ejecting) return;
             scanning=true;
             try {
-                mode=await System.Threading.Tasks.Task.Run((Func<string>)DetectMode);
+                scanTask=System.Threading.Tasks.Task.Run((Func<string>)DetectMode);
+                mode=await scanTask;
 
             } catch(IOException) { mode="Offline"; }
             catch(UnauthorizedAccessException) { mode="Offline"; }
@@ -129,7 +131,8 @@ internal sealed partial class Desk
                     if(drive.DriveType!=DriveType.Removable || !drive.IsReady) continue;
                     string label=drive.VolumeLabel;
                     string detected;
-                    if(label=="CPAK44READ") { PakFiles.CheckMaintenance(drive.Name); detected="Maintenance"; }
+                    if(label==PakFiles.UnifiedLabel) { PakFiles.CheckMaintenance(drive.Name); detected="Unified USB"; }
+                    else if(label=="CPAK44READ") { PakFiles.CheckMaintenance(drive.Name); detected="Maintenance"; }
                     else if(label==PakFiles.Label) detected=PakFiles.Identify(drive.Name)==PakFiles.Backup?"Backup":"Restore";
                     else continue;
                     if(found!="Offline") return "Multiple";
@@ -147,16 +150,57 @@ internal sealed partial class Desk
             if(maintenance) backup=()=>d.OpenMaintenance(true);
             else if(legacy) backup=d.LegacyDevice;
             var menu=new ContextMenu {Tag=mode,PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
-            AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
-            AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
+            if(mode=="Unified USB") {
+                AddMenuItem(menu,"Manage device...",d.Maintenance);
+                AddMenuItem(menu,"Restore one MPK...",d.historyButton.Enabled?(Action)d.RestoreOnePack:null);
+            } else {
+                AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
+                AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
+            }
+            menu.Items.Add(new Separator());
+            AddMenuItem(menu,"Safely eject Pico",CanEject()?(Action)EjectPico:null);
             return menu;
+        }
+        // Device operations (including automatic reconnect) own a modal dialog.
+        // The main window must be available before starting another operation.
+        bool CanEject() { return mode=="Unified USB" && !ejecting && d.Enabled && d.OwnedForms.Length==0; }
+        void EjectPico()
+        {
+            if(!CanEject()) return;
+            ejecting=true;
+            Exception failure=null;
+            try {
+                using(var progress=new Forms.Form { Text="Safely eject Pico",ControlBox=false,
+                    FormBorderStyle=Forms.FormBorderStyle.FixedDialog,ShowInTaskbar=false,
+                    StartPosition=Forms.FormStartPosition.CenterParent,Width=400,Height=120 }) {
+                    progress.Controls.Add(new Forms.Label { Dock=Forms.DockStyle.Fill,
+                        TextAlign=System.Drawing.ContentAlignment.MiddleCenter,
+                        Text="Checking the Pico and requesting safe removal…\r\nKeep the USB cable connected." });
+                    bool finished=false;
+                    progress.FormClosing+=delegate(object sender,Forms.FormClosingEventArgs e) { e.Cancel=!finished; };
+                    progress.Shown+=async delegate {
+                        try {
+                            if(scanning) await scanTask;
+                            await System.Threading.Tasks.Task.Run((Action)Unified.Eject);
+                        } catch(Exception ex) { failure=ex; }
+                        finally { finished=true; progress.Close(); }
+                    };
+                    progress.ShowDialog(d);
+                    if(!finished) throw new IOException("Ejection was not confirmed. Keep the Pico connected.");
+                }
+                if(failure!=null) throw new IOException(failure.Message,failure);
+                mode="Offline";
+                DeviceState();
+                Forms.MessageBox.Show(d,"Pico safely ejected. You may now disconnect it.","Pack Manager",
+                    Forms.MessageBoxButtons.OK,Forms.MessageBoxIcon.Information);
+            } finally { ejecting=false; Scan(); }
         }
         void DeviceState()
         {
             if(deviceMenu!=null && deviceMenu.IsOpen && !Equals(deviceMenu.Tag,mode)) deviceMenu.IsOpen=false;
             deviceLabel.Text="Device   "+mode+"  \u2304";
             Tone(deviceLabel,mode=="Offline"?"Muted":mode=="Multiple"?"Warn":"Good");
-            push.IsEnabled=mode=="Maintenance" && d.historyButton.Enabled && d.PendingCount==0;
+            push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && d.PendingCount==0;
         }
         void Palette()
         {

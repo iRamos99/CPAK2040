@@ -27,6 +27,75 @@ internal static class MaintenanceTests
         Console.WriteLine("PASS physical device, read-only flag, CRC, 45 packs, repeated identity and selection "+PakFiles.Name(card.Selected));
         Console.WriteLine(folder);
     }
+    static void TestUnified(CardSnapshot original,Collection45 saved,string root)
+    {
+        var report=(byte[])original.Report.Clone();
+        Encoding.ASCII.GetBytes("CPAK46U1").CopyTo(report,0);
+        Put(report,44,7);
+        Seal(report,original.Flash);
+        Reject(()=>new CardSnapshot(report,original.Flash));
+        report[48]=8;
+        Seal(report,original.Flash);
+        var before=new CardSnapshot(report,original.Flash);
+        Reject(()=>Unified.EjectId(original));
+        Check(Unified.EjectId(before)==@"USB\VID_CAFE&PID_4006\CPAK"+before.Board+"U");
+        var pendingFlash=(byte[])before.Flash.Clone();
+        pendingFlash[0x93000]=0;
+        var pendingReport=(byte[])report.Clone();
+        Seal(pendingReport,pendingFlash);
+        var pendingCard=new CardSnapshot(pendingReport,pendingFlash);
+        Reject(()=>Unified.EjectId(pendingCard));
+        Unified.CheckEject(0,0,"");
+        try { Unified.CheckEject(0x17,5,"Explorer"); Check(false); }
+        catch(IOException ex) { Check(ex.Message.Contains("Explorer") && ex.Message.Contains("Close")); }
+        try { Unified.CheckEject(0x33,0,""); Check(false); }
+        catch(IOException ex) { Check(ex.Message.Contains("Keep it connected")); }
+        before.VerifyViews(before.Pack);
+        Reject(()=>before.VerifyViews(i=>i==44?new byte[0]:before.Pack(i)));
+        Desk.CheckSingleTarget(before,saved,0);
+        Reject(()=>Desk.CheckSingleTarget(before,saved,1));
+        saved.Files[0].Locked=true;
+        Reject(()=>Desk.CheckSingleTarget(before,saved,0));
+        saved.Files[0].Locked=false;
+        var sender=new BatchSender(before,saved,before.Save(root));
+        byte[] hello=new byte[64];
+        Encoding.ASCII.GetBytes("HID1").CopyTo(hello,0);
+        before.Report.Skip(48).Take(8).ToArray().CopyTo(hello,8);
+        sender.Board.CopyTo(hello,16);
+        Array.Copy(report,40,hello,24,4);
+        Put(hello,60,CardSnapshot.Crc(hello,0,60));
+        sender.CheckHello(hello);
+        before.CheckSession(hello);
+        hello[8]++;
+        Put(hello,60,CardSnapshot.Crc(hello,0,60));
+        Reject(()=>sender.CheckHello(hello));
+        Reject(()=>before.CheckSession(hello));
+        var image=(byte[])before.Flash.Clone();
+        saved.Files[0].Current.CopyTo(image,CardSnapshot.Start);
+        Seal(report,image);
+        Reject(()=>before.CheckReconnect(new CardSnapshot(report,image),saved));
+        report[48]++;
+        Seal(report,image);
+        var next=new CardSnapshot(report,image);
+        before.CheckReconnect(next,saved);
+        next.VerifyViews(i=>saved.Files[i].Current);
+        report[8]++;
+        Seal(report,image);
+        Reject(()=>before.CheckReconnect(new CardSnapshot(report,image),saved));
+        report[8]--;
+        foreach(int at in new[]{0x93000,0x97000,0x01000,0x1fffff}) {
+            image[at]++;
+            Seal(report,image);
+            Reject(()=>before.CheckReconnect(new CardSnapshot(report,image),saved));
+            image[at]--;
+        }
+        image[0x1fffff]++;
+        image[CardSnapshot.Start]++;
+        Seal(report,image);
+        Reject(()=>Desk.CheckSingleTarget(new CardSnapshot(report,image),saved,0));
+        Console.WriteLine("PASS unified reports, 45 file views, single target isolation and stale/changed readback rejection");
+    }
+
     internal static void Test()
     {
         var image=new byte[2097152];
@@ -75,6 +144,7 @@ internal static class MaintenanceTests
         Check(changed.Comparison(project,pair)[1].Contains("Conflict"));
         Check(first.Comparison(project,pair)[1].Contains("Project changed"));
         project=new Collection45(project.Folder);
+        TestUnified(first,project,root);
         Check(new PushPreview(changed,project,changedFolder).Blocked);
         var preview=new PushPreview(first,project,capture.Folder);
         Check(preview.Count==1 && preview.Run(first,project).Contains("Simulation passed"));

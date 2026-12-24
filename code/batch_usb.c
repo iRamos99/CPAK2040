@@ -6,6 +6,14 @@
 #include "volume.h"
 #include "batch.h"
 
+#ifdef CPAK_UNIFIED
+extern uint32_t millis_now(void);
+static bool finishing;
+static uint32_t finish_time;
+bool batch_return_due(uint32_t now) {
+    return finishing && !msc_read_active() && now-finish_time>=1000;
+}
+#endif
 static Batch batch;
 static Volume *disk;
 static uint8_t reply[FRAME];
@@ -39,6 +47,12 @@ void batch_mount(Volume *v) {
     disk=v;
     batch=(Batch){.flash=v->snapshot,.stage=stage,.replace=replace,
                   .selected=v->target,.session=get_rand_64()};
+#ifdef CPAK_UNIFIED
+    if(!batch.session) { batch_disconnect(); return; }
+    memcpy(v->image+48,&batch.session,8);
+    uint32_t report_crc=batch_crc(v->image,60);
+    memcpy(v->image+60,&report_crc,4);
+#endif
     memcpy(batch.board,v->image+8,8);
     memcpy(reply,"HID1",4);
     reply[4]=batch_pending(batch.flash);
@@ -52,6 +66,13 @@ void batch_mount(Volume *v) {
 uint16_t tud_hid_get_report_cb(uint8_t itf,uint8_t id,hid_report_type_t type,
                                uint8_t *out,uint16_t size) {
     if(!disk || itf || id || type!=HID_REPORT_TYPE_FEATURE || size<FRAME) return 0;
+#ifdef CPAK_UNIFIED
+    // Let Windows receive the final status before dropping the pull-up.
+    if(reply[0]==5 && !finishing) {
+        finishing=true;
+        finish_time=millis_now();
+    }
+#endif
     memcpy(out,reply,FRAME);
     return FRAME;
 }
@@ -62,6 +83,12 @@ void tud_hid_set_report_cb(uint8_t itf,uint8_t id,hid_report_type_t type,
         batch_disconnect();
         return;
     }
+#ifdef CPAK_UNIFIED
+    if(finishing || (data[0]==2 && msc_read_active())) {
+        batch_disconnect();
+        return;
+    }
+#endif
     batch_frame(&batch,data,reply);
 }
 

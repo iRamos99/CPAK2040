@@ -4,14 +4,16 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
-// Phase 4.4A accepts a fixed, read-only capability report. No protocol
-// method can open a file for writing on the removable device.
+// Legacy maintenance and unified USB both expose read-only snapshots.
 internal sealed class CardSnapshot
 {
     internal const int FlashSize=2097152, Start=0x98000;
     internal readonly byte[] Flash, Report;
     internal readonly string Board;
     internal readonly int Selected;
+    internal readonly bool Unified;
+    internal string Root {get; private set;}
+    internal ulong Session {get {return BitConverter.ToUInt64(Report,48);}}
     static uint Word(byte[] data,int offset) { return BitConverter.ToUInt32(data,offset); }
 
     internal static uint Crc(byte[] data,int offset,int length)
@@ -33,11 +35,13 @@ internal sealed class CardSnapshot
 
     internal CardSnapshot(byte[] report,byte[] image)
     {
+        Unified=report.Length==64 && Encoding.ASCII.GetString(report,0,8)=="CPAK46U1";
         PakFiles.Require(report.Length==64 && image.Length==FlashSize &&
-            Encoding.ASCII.GetString(report,0,8)=="CPAK44A1" && Word(report,60)==Crc(report,0,60) &&
+            (Unified || Encoding.ASCII.GetString(report,0,8)=="CPAK44A1") && Word(report,60)==Crc(report,0,60) &&
             Word(report,16)==FlashSize && Word(report,20)==Start && Word(report,24)==PakFiles.Size &&
             Word(report,28)==PakFiles.Count && Word(report,32)==1 && Word(report,36)<PakFiles.Count &&
-            Word(report,44)==1 && report.Skip(48).Take(12).All(b=>b==0),"Invalid device capabilities or report checksum.");
+            (Unified ? Word(report,44)==7 && BitConverter.ToUInt64(report,48)!=0 && Word(report,56)==0 :
+             Word(report,44)==1 && report.Skip(48).Take(12).All(b=>b==0)),"Invalid device capabilities or report checksum.");
         Board=BitConverter.ToString(report,8,8).Replace("-","");
         PakFiles.Require(Board!="0000000000000000" && Board!="FFFFFFFFFFFFFFFF","Invalid board ID.");
         Report=(byte[])report.Clone();
@@ -61,19 +65,49 @@ internal sealed class CardSnapshot
     static string Find()
     {
         var roots=DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Removable && d.IsReady &&
-            d.VolumeLabel=="CPAK44READ").ToArray();
-        PakFiles.Require(roots.Length==1,"Connect exactly one Pico in maintenance mode (three long holds).");
-        PakFiles.CheckMaintenance(roots[0].Name);
+            (d.VolumeLabel=="CPAK44READ" || d.VolumeLabel==PakFiles.UnifiedLabel || d.VolumeLabel==PakFiles.Label)).ToArray();
+        PakFiles.Require(roots.Length==1,"Connect exactly one Pico in unified USB or legacy maintenance mode.");
         return roots[0].Name;
     }
     internal static CardSnapshot Capture()
     {
         string root=Find();
+        bool unified=PakFiles.CheckMaintenance(root);
         string device=Path.Combine(root,"DEVICE.BIN");
         var report=ReadExact(device,64);
         var card=new CardSnapshot(report,ReadExact(Path.Combine(root,"FLASH.BIN"),FlashSize));
-        PakFiles.Require(root==Find() && report.SequenceEqual(ReadExact(device,64)),"Device changed during capture.");
+        PakFiles.Require(card.Unified==unified,"Disk and report versions differ.");
+        if(unified) card.VerifyViews(i=>ReadExact(Path.Combine(root,PakFiles.Name(i)),PakFiles.Size));
+        if(unified) {
+            using(var hid=new BatchHid()) card.CheckSession(hid.Read());
+        }
+        card.Root=root;
+        PakFiles.Require(root==Find() && PakFiles.CheckMaintenance(root)==unified && report.SequenceEqual(ReadExact(device,64)),"Device changed during capture.");
         return card;
+    }
+
+    internal void CheckSession(byte[] hello)
+    {
+        PakFiles.Require(Unified && hello.Length==64 && Encoding.ASCII.GetString(hello,0,4)=="HID1" &&
+            hello[4]==(PendingBatch?1:0) && BitConverter.ToUInt64(hello,8)==Session &&
+            hello.Skip(16).Take(8).SequenceEqual(Report.Skip(8).Take(8)) &&
+            Word(hello,24)==Word(Report,40) && Word(hello,60)==Crc(hello,0,60),
+            "The disk and HID session disagree. Reconnect and capture again.");
+    }
+
+    internal void VerifyViews(Func<int,byte[]> read)
+    {
+        for(int i=0;i<PakFiles.Count;i++)
+            PakFiles.Require(Pack(i).SequenceEqual(read(i)),"Flash and Explorer disagree on "+PakFiles.Name(i));
+    }
+
+    internal void CheckReconnect(CardSnapshot next,Collection45 project)
+    {
+        PakFiles.Require(Unified && next.Unified && Board==next.Board && Session!=next.Session &&
+            !next.PendingBatch && Selected==next.Selected &&
+            Flash.Take(0x8b000).SequenceEqual(next.Flash.Take(0x8b000)) &&
+            Flash.Skip(0x95000).Take(Start-0x95000).SequenceEqual(next.Flash.Skip(0x95000).Take(Start-0x95000)) &&
+            next.Differences(project).Length==0,"Fresh session, firmware, layout, selection or pack verification failed.");
     }
 
     internal byte[] Pack(int index)
@@ -91,7 +125,7 @@ internal sealed class CardSnapshot
         OfflinePack.Save(Path.Combine(dir,"DEVICE.BIN"),Report);
         OfflinePack.Save(Path.Combine(dir,"FLASH.BIN"),Flash);
         OfflinePack.Save(Path.Combine(dir,"CAPTURE.txt"),Encoding.ASCII.GetBytes(
-            "CPAK44A1\r\nUTC="+DateTime.UtcNow.ToString("O")+"\r\nBoard="+Board+
+            Encoding.ASCII.GetString(Report,0,8)+"\r\nUTC="+DateTime.UtcNow.ToString("O")+"\r\nBoard="+Board+
             "\r\nSelected="+PakFiles.Name(Selected)+"\r\nFlashSHA256="+PakFiles.Hash(Flash)+"\r\n"));
         var check=new Collection45(dir);
         PakFiles.Require(check.Trusted && Differences(check).Length==0,"Saved capture differs from flash.");

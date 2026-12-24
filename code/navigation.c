@@ -47,6 +47,9 @@ static bool usb_action(Action a) {
 bool nav_request(Navigation *n, Action a) {
     if (n->status == RECOVERY || n->fault || n->overflow || n->usb ||
         a < NEXT || a > MAINTENANCE) return false;
+#ifdef CPAK_UNIFIED
+    if(a==BACKUP || a==RESTORE) return false;
+#endif
     // USB is terminal. Never enqueue another command behind it.
     if (n->pending && usb_action(n->queue[n->pending-1]))
         return false;
@@ -153,5 +156,11 @@ Action nav_poll(Navigation *n, bool raw, uint32_t now) {
 
 bool nav_light(const Navigation *n, uint32_t now) {
     if (n->status == RECOVERY || n->fault || n->overflow || n->dirty || n->busy) return true;
+#ifdef CPAK_UNIFIED
+    if(n->button.down && !n->button.count && !n->button.invalid) {
+        uint32_t held=now-n->button.pressed;
+        if(held>=TAP_LIMIT_MS) return held>=USB_HOLD_MS && held<USB_HOLD_MS+FAST;
+    }
+#endif
     return !n->usb && light(&n->led, false, now);
 }
