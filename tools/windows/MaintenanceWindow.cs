@@ -20,11 +20,11 @@ internal sealed class MaintenanceWindow : Form
     readonly Desk desk;
     internal string CreatedFolder;
 
-    internal MaintenanceWindow(Desk desk,Collection45 backup)
+    internal MaintenanceWindow(Desk desk,Collection45 backup,bool projectTools=false)
     {
         this.desk=desk;
         open=backup;
-        Text="CPAK2040   /   Maintenance";
+        Text=projectTools?"CPAK2040   /   Project backup and restore":"CPAK2040   /   Maintenance";
         Font=new Font("Segoe UI",10);
         ClientSize=new Size(960,540);
         buttons.AutoScroll=true;
@@ -41,11 +41,18 @@ internal sealed class MaintenanceWindow : Form
         Controls.Add(buttons);
         Add("Capture / compare",CaptureCard);
         Add("Backup as project",BackupAsProject);
-        Add("Pair / rename",Pair);
+        if(!projectTools) Add("Pair / rename",Pair);
         Add("Verify project",Verify);
-        Add("Pull...",Pull);
+        if(!projectTools) Add("Pull...",Pull);
         Add("Preview push",PreviewPush);
         Add("Push...",Push);
+        if(projectTools) {
+            report.Text="Back up this Pico\r\nChoose Backup as project to create a verified local copy.\r\n\r\n"+
+                "Restore from a paired project\r\nOpen the project and save any revision you want to restore. Choose Preview push to review the differences. "+
+                "Push requires confirmation and a verified common revision.\r\n\r\n"+
+                "For a single raw MPK restore, enter restore mode on the Pico.";
+            return;
+        }
         report.Text="Choose Capture / compare to save and verify a local copy of the entire flash.\r\n"+
             "Open a saved project before entering maintenance to compare, pair or verify it.";
     }
@@ -103,6 +110,7 @@ internal sealed class MaintenanceWindow : Form
     async void Push()
     {
         if(busy) return;
+        string originalTitle=Text;
         busy=true;
         buttons.Enabled=false;
         try {
@@ -140,7 +148,7 @@ internal sealed class MaintenanceWindow : Form
             MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         } finally {
             busy=false;
-            Text="CPAK2040   /   Maintenance";
+            Text=originalTitle;
             buttons.Enabled=true;
         }
     }

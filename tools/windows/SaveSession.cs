@@ -181,6 +181,7 @@ internal sealed partial class Desk
                 DiscardAll();
             }
         });
+#if !CPAK_STUDIO
         KeyPreview=true;
         KeyDown+=delegate(object sender,KeyEventArgs e) {
             if(e.Control && (e.KeyCode==Keys.Z || e.KeyCode==Keys.S)) {
@@ -188,6 +189,7 @@ internal sealed partial class Desk
                 if(e.KeyCode==Keys.Z) Undo(); else Run(SavePending);
             }
         };
+#endif
         FormClosing+=delegate(object sender,FormClosingEventArgs e) {
             e.Cancel=true;
             Run(delegate { e.Cancel=!ResolvePending(); });

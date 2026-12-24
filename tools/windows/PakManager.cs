@@ -21,12 +21,17 @@ internal sealed class PakManager : Form
         bool first;
         using(var instance=new System.Threading.Mutex(true,"Local\\CPAK2040-Workspace-43",out first))
         {
-            if(!first) { MessageBox.Show("Pack Manager 4.3 is already running."); return; }
+            if(!first) { MessageBox.Show("Another Pack Manager is running. Close it before opening this version."); return; }
             using(var window=new Desk())
             {
                 try { Journal.Prompt(window); }
                 catch(Exception error) { MessageBox.Show(error.Message,"Save recovery"); return; }
-                if(!File.Exists(Journal.Pending)) Application.Run(window);
+                if(!File.Exists(Journal.Pending)) {
+#if CPAK_STUDIO
+                    window.StartStudio();
+#endif
+                    Application.Run(window);
+                }
             }
         }
 #else

@@ -1,5 +1,7 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
+**[Set up a new Pico with 45 Controller Paks](new-pico.md)**
+
 [Phase 4.3 Pack Manager](phase-4-3.md) supports local projects, multi-folder edits and revision history.
 
 **Status — Phase 3 standalone acceptance passed. Four Phase 3.1 restores passed without Event 51.** Read

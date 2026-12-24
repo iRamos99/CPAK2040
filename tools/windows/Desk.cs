@@ -112,18 +112,8 @@ internal sealed partial class Desk : Form
         panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,47));
         frame.Controls.Add(panes,0,1);
         frame.Controls.Add(status,0,2);
-        Add(toolbar,"Device / USB...",delegate { PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first."); using(var dialog=new PakManager()) dialog.ShowDialog(this); });
-        Add(toolbar,"Maintenance...",delegate {
-            if(!ResolvePending()) return;
-            using(var window=new MaintenanceWindow(this,Backup)) {
-                window.ShowDialog(this);
-                if(window.CreatedFolder!=null) Open(true,window.CreatedFolder);
-                else if(window.Pulled!=null) {
-                    foreach(var edit in window.Pulled) edit.Key.VerifiedRestore=edit.Value;
-                    Apply(window.Pulled);
-                }
-            }
-        });
+        Add(toolbar,"Device / USB...",LegacyDevice);
+        Add(toolbar,"Maintenance...",Maintenance);
         Add(toolbar,"Open project...",ChooseProject);
         Add(toolbar,"Open local...",PickLocal);
         ProjectButtons();
@@ -186,6 +176,24 @@ internal sealed partial class Desk : Form
         b.Click+=delegate { Run(action); };
         bar.Controls.Add(b);
         return b;
+    }
+    void LegacyDevice()
+    {
+        PakFiles.Require(!AllFiles().Any(f=>f.Changed),"Save or discard pending changes first.");
+        using(var dialog=new PakManager()) dialog.ShowDialog(this);
+    }
+    void Maintenance() { OpenMaintenance(false); }
+    void OpenMaintenance(bool projectTools)
+    {
+        if(!ResolvePending()) return;
+        using(var window=new MaintenanceWindow(this,Backup,projectTools)) {
+            window.ShowDialog(this);
+            if(window.CreatedFolder!=null) Open(true,window.CreatedFolder);
+            else if(window.Pulled!=null) {
+                foreach(var edit in window.Pulled) edit.Key.VerifiedRestore=edit.Value;
+                Apply(window.Pulled);
+            }
+        }
     }
     void ChooseProject()
     {

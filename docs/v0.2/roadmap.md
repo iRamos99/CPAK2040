@@ -9,6 +9,8 @@
 **Phase 4.2 host checks PASS** - [dual-pane Pack Manager plan and acceptance](phase-4-2.md).
 **Phase 4.3 host checks PASS** - [projects, editing sessions and revision history](phase-4-3.md).
 **[4.4A](phase-4-4.md)** passed standalone capture and identity checks. [4.4B experimental HID](phase-4-4B.md) passed host simulation. Read-only USB bench checks passed. Single-pack cold-start verification and interactive ten-pack deployment passed.
+**[4.5 workspace](phase-4-5.md)** passed offscreen Windows tests. Interactive desktop and device checks remain open.
+**[4.6 BOOTSEL and USB transitions](phase-4-6.md)** is a proposal. Firmware and hardware tests remain pending.
 Phases 5–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
 regression baseline. Keep their build artifacts separate from v0.2 builds.
 No device operation, release or push is part of Phases 1–2.

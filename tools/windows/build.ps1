@@ -1,4 +1,5 @@
-param([switch]$V02, [switch]$SideBySide)
+param([switch]$V02, [switch]$SideBySide, [switch]$Studio)
+if ($Studio) { $V02 = $true }
 $ErrorActionPreference = 'Stop'
 $defines = @()
 $offline = @()
@@ -8,6 +9,11 @@ if ($V02) {
     $suffix = '-v02-45'
     $offline = @('tools\windows\OfflinePack.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs',
         'tools\windows\LocalPicker.cs','tools\windows\Journal.cs','tools\windows\Maintenance.cs','tools\windows\PushPreview.cs','tools\windows\BatchSender.cs','tools\windows\MaintenanceWindow.cs','tools\windows\Session.cs','tools\windows\Project.cs','tools\windows\History.cs')
+}
+if ($Studio) {
+    $wpf = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
+    $defines += @('/define:CPAK_STUDIO',"/lib:$wpf",'/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,WindowsFormsIntegration.dll,System.Xaml.dll','/resource:tools\windows\Studio.xaml,Studio.xaml')
+    $offline += @('tools\windows\Studio.cs','tools\windows\StudioViews.cs')
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location (Join-Path $PSScriptRoot '..\..')
@@ -22,7 +28,14 @@ try {
         if ($LASTEXITCODE) { throw 'Offline compilation failed' }
         & .\.build\OfflineTests.exe
         if ($LASTEXITCODE) { throw 'Offline tests failed' }
-        if ($SideBySide) { $suffix += '-phase4.4B-dev' }
+        if ($Studio) {
+            & $compiler @defines /nologo /warnaserror /optimize /out:.build\StudioTests.exe /main:StudioSmoke tests\StudioTests.cs tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
+            if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
+            & .\.build\StudioTests.exe
+            if ($LASTEXITCODE) { throw 'Workspace tests failed' }
+            $suffix += '-phase4.5.3'
+        }
+        elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }
     & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:artifacts\CPAK2040-Pack-Manager$suffix.exe" tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
     if ($LASTEXITCODE) { throw 'Pack Manager compilation failed' }

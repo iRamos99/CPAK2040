@@ -50,6 +50,21 @@ internal sealed partial class Desk
         foreach(var change in edits) change.Key.Current=change.Value;
         RefreshAll();
     }
+    internal void FormatUnformatted(Func<string,bool> confirm)
+    {
+        PakFiles.Require(Backup!=null && Backup.Trusted && Backup.Project!=null && !Project.InHistory(Backup.Folder),
+            "Open a verified working project first.");
+        var targets=Backup.Files.Where(f=>!f.Locked && !f.ContentChanged && f.Problem==null &&
+            f.Count==1 && f.Current.All(b=>b==255)).ToArray();
+        PakFiles.Require(targets.Length>0,"No unlocked, unformatted packs without pending content edits.");
+        string names=String.Join("\r\n",targets.GroupBy(f=>f.Name.Substring(0,3))
+            .Select(group=>String.Join(", ",group.Select(f=>f.Name))));
+        if(!confirm("Format "+targets.Length+" unformatted pack"+(targets.Length==1?"":"s")+" in "+Backup.Project.Name+
+            "?\r\n\r\n"+names+"\r\n\r\nOnly erased packs are included. Locked packs and pending content edits are skipped."+
+            "\r\nThis stages one undoable change. Save to update the local project. The Pico stays unchanged.")) return;
+        Apply(targets.ToDictionary(f=>f,f=>PackFile.Format()));
+    }
+
     void Format(Side side)
     {
         Writable(side);

@@ -21,10 +21,14 @@ internal sealed partial class Desk
     // Build all candidate bytes before updating either pane. References are
     // immutable snapshots. Move removes only notes actually accepted.
     internal static Dictionary<PackFile,byte[]> Simulate(Side from,Side to,PakNote[] notes,
-        bool move,Func<PakNote,DialogResult> duplicate)
+        bool move,Func<PakNote,DialogResult> duplicate,bool formatErased=false)
     {
         var edits=new Dictionary<PackFile,byte[]>();
-        var dest=to.File.Read(to.Index);
+        OfflinePack dest;
+        if(formatErased) {
+            PakFiles.Require(to.File.Describe(to.Index,out dest)=="Erased","Only unformatted packs can be initialized during transfer.");
+            dest=new OfflinePack(to.File.Name,PackFile.Format());
+        } else dest=to.File.Read(to.Index);
         var src=move ? from.File.Read(from.Index) : null;
         foreach(var n in notes)
         {
@@ -52,16 +56,27 @@ internal sealed partial class Desk
     }
     void Transfer(Side from,Side to,bool move)
     {
+        TransferNotes(from,to,Selection(from),move);
+    }
+    void TransferNotes(Side from,Side to,PakNote[] notes,bool move)
+    {
         Writable(to);
         if(move) Writable(from);
-        var notes=Selection(from);
-        if(move && !Confirm("Move "+notes.Length+" selected note(s) from "+from.File.Name+" to "+to.File.Name+"?")) return;
-        Apply(Simulate(from,to,notes,move,Duplicate));
+        OfflinePack pack;
+        bool format=to.File.Describe(to.Index,out pack)=="Erased";
+        if(format && !Confirm("Format "+to.File.Name+" and "+(move?"move":"copy")+" "+notes.Length+
+            " note(s) into it? Both changes will be staged together.")) return;
+        if(!format && pack==null) throw new InvalidDataException("This pack needs review. Back it up before formatting it manually.");
+        if(move && !format && !Confirm("Move "+notes.Length+" selected note(s) from "+from.File.Name+" to "+to.File.Name+"?")) return;
+        Apply(Simulate(from,to,notes,move,Duplicate,format));
     }
     void DeleteNotes(Side side)
     {
+        DeleteSelected(side,Selection(side));
+    }
+    void DeleteSelected(Side side,PakNote[] selected)
+    {
         Writable(side);
-        var selected=Selection(side);
         if(!Confirm("Delete "+selected.Length+" note(s) from "+side.File.Name+" when saved?")) return;
         var p=side.File.Read(side.Index);
         byte[] data=null;
@@ -73,7 +88,24 @@ internal sealed partial class Desk
         Writable(side);
         using(var open=new OpenFileDialog {Filter="CPAK note|*.cpnote",Multiselect=true})
             if(open.ShowDialog()==DialogResult.OK)
-                Apply(Simulate(null,side,open.FileNames.Select(path=>PakNote.DecodeFile(OfflinePack.Load(path))).ToArray(),false,Duplicate));
+                TransferNotes(null,side,open.FileNames.Select(path=>PakNote.DecodeFile(OfflinePack.Load(path))).ToArray(),false);
+    }
+    void ToggleLock(Side side)
+    {
+        PakFiles.Require(side.File!=null,"Select a pack.");
+        if(side.File.ProjectMember)
+        {
+            PakFiles.Require(!side.File.ContentChanged || side.File.Locked,"Save changes before locking this pack.");
+            Apply(new Dictionary<PackFile,byte[]>(),new Dictionary<PackFile,bool>{{side.File,!side.File.Locked}});
+        }
+        else side.File.Locked=!side.File.Locked;
+        RefreshAll();
+    }
+    void NoteDetails(PakNote n)
+    {
+        MessageBox.Show(this,n.Title+"\r\nGame and company   "+n.Game+"\r\nSlot "+n.Slot+
+            "    "+n.Pages+" pages    "+n.Data.Length+" bytes\r\nFirst page "+n.Entry[7]+
+            "\r\nSHA-256\r\n"+PakFiles.Hash(n.Data),"Note properties");
     }
     Side dragging;
     partial void Transfers()
@@ -90,22 +122,8 @@ internal sealed partial class Desk
             Add(side.Buttons,side==LeftPane?"Copy →":"← Copy",delegate { Transfer(side,other,false); });
             Add(side.Buttons,side==LeftPane?"Move →":"← Move",delegate { Transfer(side,other,true); });
             Add(side.Buttons,"Delete",delegate { DeleteNotes(side); });
-            Add(side==LeftPane ? layoutTools : browserTools,"Lock / unlock",delegate {
-                PakFiles.Require(side.File!=null,"Select a pack.");
-                if(side.File.ProjectMember)
-                {
-                    PakFiles.Require(!side.File.ContentChanged || side.File.Locked,"Save changes before locking this pack.");
-                    Apply(new Dictionary<PackFile,byte[]>(),new Dictionary<PackFile,bool>{{side.File,!side.File.Locked}});
-                }
-                else side.File.Locked=!side.File.Locked;
-                RefreshAll();
-            });
-            side.Notes.DoubleClick+=delegate { Run(delegate {
-                var n=Selection(side)[0];
-                MessageBox.Show(this,n.Title+"\r\nGame and company   "+n.Game+"\r\nSlot "+n.Slot+
-                    "    "+n.Pages+" pages    "+n.Data.Length+" bytes\r\nFirst page "+n.Entry[7]+
-                    "\r\nSHA-256\r\n"+PakFiles.Hash(n.Data),"Note properties");
-            }); };
+            Add(side==LeftPane ? layoutTools : browserTools,"Lock / unlock",delegate { ToggleLock(side); });
+            side.Notes.DoubleClick+=delegate { Run(delegate { NoteDetails(Selection(side)[0]); }); };
             side.Notes.KeyDown+=delegate(object sender,KeyEventArgs e) {
                 if(e.KeyCode==Keys.Delete) Run(delegate { DeleteNotes(side); });
             };

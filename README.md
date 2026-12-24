@@ -1,5 +1,9 @@
 # CPAK2040
 
+**[Set up a new Pico with 45 Controller Paks](docs/v0.2/new-pico.md)**
+
+[Phase 4.5 desktop workspace](docs/v0.2/phase-4-5.md) adds a WPF pack matrix and dual inspectors. Build with `./tools/windows/build.ps1 -Studio`.
+
 [Phase 4.4B experimental HID deployment](docs/v0.2/phase-4-4B.md) has passed host simulation. Single-pack and ten-pack HID deployments passed verification.
 
 [Phase 4.4A maintenance](docs/v0.2/phase-4-4.md) adds read-only whole-card capture, pairing, comparison and local pull.

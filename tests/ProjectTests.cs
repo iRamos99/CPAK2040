@@ -26,6 +26,47 @@ internal static class ProjectTests
     {
         d.Apply(new Dictionary<PackFile,byte[]> { {file,bytes} });
     }
+    static void BulkFormat(string root,byte[] raw)
+    {
+        var erased=Enumerable.Repeat((byte)255,32768).ToArray();
+        var damaged=(byte[])erased.Clone();
+        damaged[32767]=0;
+        var empty=PackFile.Format();
+        string folder=PakFiles.Save(root,"Unformatted",0,45,i=>erased);
+        var original=new Collection45(folder);
+        var project=Project.Create(Path.Combine(root,"First use"),"First use",original);
+        using(var d=new Desk()) {
+            Init(d);
+            d.Open(true,folder);
+            Reject(()=>d.FormatUnformatted(text=>true),"raw capture");
+            d.Open(true,project.Folder);
+            d.FormatUnformatted(text=>false);
+            Check(d.PendingCount==0,"cancel");
+            d.FormatUnformatted(text=>text.Contains("45 unformatted") && text.Contains("F05P09"));
+            Check(d.PendingCount==45 && d.Backup.Files.All(f=>f.Read(0).Notes.Count==0),"stage all");
+            d.Undo();
+            Check(d.PendingCount==0 && d.Backup.Files.All(f=>f.Current.SequenceEqual(erased)),"undo all");
+            d.FormatUnformatted(text=>true);
+            d.CommitAll("Initialize card");
+            var saved=new Collection45(project.Folder);
+            Check(saved.Trusted && saved.Files.All(f=>f.Read(0).Used==0) &&
+                new Collection45(folder).Files.All(f=>f.Current.SequenceEqual(erased)),"save and preserve capture");
+            Reject(()=>d.FormatUnformatted(text=>true),"already formatted");
+            string mix=PakFiles.Save(root,"Mixed",0,45,i=>i==0?damaged:i==1?empty:i==2?raw:erased);
+            var mixed=Project.Create(Path.Combine(root,"Existing"),"Existing",new Collection45(mix));
+            d.Open(true,mixed.Folder);
+            var files=d.Backup.Files;
+            files[3].Locked=files[3].SavedLock=true;
+            Edit(d,files[4],raw);
+            d.FormatUnformatted(text=>true);
+            Check(files.Take(4).All(f=>!f.Changed) && files[4].Current.SequenceEqual(raw) &&
+                files.Skip(5).All(f=>f.Changed && f.Read(0).Used==0),"skip damaged, empty, occupied, locked and pending");
+            d.Undo();
+            Check(d.PendingCount==1 && files[4].Current.SequenceEqual(raw),"preserve earlier edits");
+        }
+        Console.WriteLine("PASS format 45, cancel, one-step undo, mixed eligibility, saved project and intact source");
+    }
+
     internal static void Test(byte[] raw)
     {
         string root=Path.Combine(Path.GetFullPath(".build"),"projects-"+Guid.NewGuid().ToString("N"));
@@ -33,8 +74,9 @@ internal static class ProjectTests
         Directory.CreateDirectory(a);
         Directory.CreateDirectory(b);
         new LocalPicker().Pick(IntPtr.Zero,a,true);
+        BulkFormat(root,raw);
         var blank=Project.Create(project,"Offline",null);
-        Check(blank.Trusted && blank.Project!=null && blank.Files.All(f=>f.Read(0).Used==0),"create");
+        Check(blank.Trusted && blank.Project!=null && blank.Files.Count==45 && blank.Files.All(f=>f.Read(0).Used==0 && f.Read(0).Notes.Count==0),"create 45 formatted packs");
         string source=Path.Combine(a,"source.mpk"), bundle=Path.Combine(b,"player.mpk");
         string fresh=Path.Combine(b,"new.mpk");
         OfflinePack.Save(source,raw);
