@@ -96,10 +96,18 @@ Volume *usb_volume(void) {
 
 void tud_mount_cb(void) {
     volume_reconfigured(&usb);
+#ifdef CPAK_BATCH
+    extern void batch_mount(Volume *);
+    batch_mount(&usb);
+#endif
 }
 
 void tud_umount_cb(void) {
     usb.ejected = true;
+#ifdef CPAK_BATCH
+    extern void batch_disconnect(void);
+    batch_disconnect();
+#endif
 }
 
 void enter_usb(Action mode, unsigned target) {

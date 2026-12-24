@@ -98,6 +98,10 @@ internal sealed class CardSnapshot
         return dir;
     }
 
+    internal bool PendingBatch {
+        get { return Flash.Skip(0x93000).Take(8192).Any(x=>x!=255); }
+    }
+
     internal enum Difference { Unknown, ProjectOnly, DeviceOnly, Conflict }
     internal Dictionary<int,Difference> Changes(Collection45 collection,Pairing pairing)
     {

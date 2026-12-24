@@ -97,7 +97,7 @@ internal sealed partial class Desk : Form
     }
     internal Desk()
     {
-        Text="CPAK2040   /   Pack Manager 4.4A.1   •   v0.2";
+        Text="CPAK2040   /   Pack Manager 4.4B dev   •   v0.2";
         Font=new Font("Segoe UI",9);
         BackColor=Color.FromArgb(242,246,248);
         Size=new Size(1300,840);

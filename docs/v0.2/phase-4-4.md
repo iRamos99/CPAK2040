@@ -97,3 +97,7 @@ preserves these bytes exactly. Keep the original before formatting, which
 replaces the entire image. Save review shows the filename, pack transition
 and readable notes. Hover for the full path and summary. Save all writes
 the listed local files, including any pending external edits.
+
+Operator PASS on 4.4A.1 for named project backup and automatic open,
+formatting and adding three notes, verification, identifying differences
+in Pull, pairing and renaming. See [4.4B preview](phase-4-4B.md).

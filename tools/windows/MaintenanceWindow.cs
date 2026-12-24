@@ -24,13 +24,15 @@ internal sealed class MaintenanceWindow : Form
     {
         this.desk=desk;
         open=backup;
-        Text="CPAK2040   /   Maintenance   /   Read only";
+        Text="CPAK2040   /   Maintenance";
         Font=new Font("Segoe UI",10);
-        ClientSize=new Size(800,475);
+        ClientSize=new Size(960,540);
+        buttons.AutoScroll=true;
+        buttons.WrapContents=false;
         StartPosition=FormStartPosition.CenterParent;
         Padding=new Padding(12);
         var header=new FlowLayoutPanel { Dock=DockStyle.Top,Height=75 };
-        header.Controls.Add(new Label {Text="Three long BOOTSEL holds   •   Standalone Pico only   •   No device writes",
+        header.Controls.Add(new Label {Text="Three long BOOTSEL holds   •   Standalone Pico only   •   Push requires 4.4B firmware and confirmation",
             Width=760,Height=30});
         header.Controls.Add(new Label {Text="Device alias",Width=100,Height=30});
         header.Controls.Add(alias);
@@ -42,6 +44,8 @@ internal sealed class MaintenanceWindow : Form
         Add("Pair / rename",Pair);
         Add("Verify project",Verify);
         Add("Pull...",Pull);
+        Add("Preview push",PreviewPush);
+        Add("Push...",Push);
         report.Text="Choose Capture / compare to save and verify a local copy of the entire flash.\r\n"+
             "Open a saved project before entering maintenance to compare, pair or verify it.";
     }
@@ -74,7 +78,8 @@ internal sealed class MaintenanceWindow : Form
         card=read;
         folder=saved;
         report.Text="Board   "+card.Board+"    /    Active   "+PakFiles.Name(card.Selected)+
-            "\r\nFirmware   4.4A   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
+            "\r\nCapture format   4.4A   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
+        if(card.PendingBatch) report.AppendText("Recovery required. Open the original paired revision and use Push to review a resume.\r\n");
         alias.Text="Pico "+card.Board.Substring(12);
         if(open==null || open.Project==null) return;
         var project=Saved();
@@ -89,6 +94,69 @@ internal sealed class MaintenanceWindow : Form
         report.AppendText("\r\n"+project.Project.Name+"    /    "+(binding==null?"Unpaired":"Paired")+"\r\n");
         foreach(string line in card.Comparison(project,binding)) report.AppendText(line+"\r\n");
     }
+    bool busy;
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if(busy) e.Cancel=true;
+    }
+    async void Push()
+    {
+        if(busy) return;
+        busy=true;
+        buttons.Enabled=false;
+        try {
+            Saved();
+            CaptureCard();
+            var sender=new BatchSender(card,Saved(),folder);
+            using(var hid=new BatchHid()) {
+                byte[] hello=hid.Read();
+                sender.CheckHello(hello);
+                report.Text=sender.Summary;
+                UseWaitCursor=false;
+                using(var confirm=new Form {Text="Confirm physical Pico writes",ClientSize=new Size(760,460),
+                    StartPosition=FormStartPosition.CenterParent,Font=Font}) {
+                    confirm.Controls.Add(new TextBox {Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,
+                        ScrollBars=ScrollBars.Vertical,Text=sender.Summary});
+                    confirm.Controls.Add(new Label {Dock=DockStyle.Top,Height=54,Text=
+                        "This changes the physical card. Keep USB connected until complete. A power cut can leave a partial batch. Keep the recovery copy."});
+                    var cancel=new Button {Dock=DockStyle.Bottom,Height=40,Text="Cancel",DialogResult=DialogResult.Cancel};
+                    confirm.Controls.Add(new Button {Dock=DockStyle.Bottom,Height=40,Text="Write to this Pico",DialogResult=DialogResult.Yes});
+                    confirm.Controls.Add(cancel);
+                    confirm.CancelButton=cancel;
+                    confirm.AcceptButton=cancel;
+                    if(confirm.ShowDialog(this)!=DialogResult.Yes) return;
+                }
+                CheckCaptureCard();
+                var reviewed=new BatchSender(card,Saved(),folder);
+                PakFiles.Require(sender.Summary==reviewed.Summary && hello.SequenceEqual(hid.Read()),"Review expired.");
+                report.Text="Writing batch. Keep the Pico connected.\r\nRecovery copy   "+folder;
+                card=null;
+                var progress=new Progress<int>(i=>Text="Maintenance   /   Writing "+PakFiles.Name(i));
+                await System.Threading.Tasks.Task.Run(()=>sender.Send(hello,hid.Exchange,((IProgress<int>)progress).Report));
+                report.AppendText("\r\nFirmware checks passed. Verification pending. Reconnect in maintenance mode and use Verify project.");
+            }
+        } catch(Exception e) {
+            MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        } finally {
+            busy=false;
+            Text="CPAK2040   /   Maintenance";
+            buttons.Enabled=true;
+        }
+    }
+
+    void PreviewPush()
+    {
+        Saved();
+        CaptureCard();
+        PakFiles.Require(!card.PendingBatch,"Use Push to review recovery of the pending batch.");
+        var preview=new PushPreview(card,Saved(),folder);
+        var live=CardSnapshot.Capture();
+        report.Text="PREVIEW ONLY    /    Push requires 4.4B firmware and confirmation or pairing updates\r\n"+
+            preview.Run(live,Saved());
+        report.SelectionStart=0;
+        report.ScrollToCaret();
+    }
     void CheckCaptureCard()
     {
         PakFiles.Require(card!=null,"Capture the device first.");
@@ -100,6 +168,7 @@ internal sealed class MaintenanceWindow : Form
     {
         if(card==null) CaptureCard();
         UseWaitCursor=false;
+        PakFiles.Require(!card.PendingBatch,"Finish recovery before creating a paired project.");
         string dest=desk.ProjectDestination(this,"Backup as project","Create and open a local copy paired with this Pico.");
         if(dest==null || !Approve(dest,true)) return;
         UseWaitCursor=true;
@@ -124,6 +193,7 @@ internal sealed class MaintenanceWindow : Form
     {
         var project=Saved();
         CheckCaptureCard();
+        PakFiles.Require(!card.PendingBatch,"Finish recovery before pairing.");
         var binding=Pairing.Load(project.Project);
         PakFiles.Require(binding==null || binding.Board==card.Board,"This project belongs to another device.");
         if(!Approve(project.Folder)) return;
@@ -135,6 +205,7 @@ internal sealed class MaintenanceWindow : Form
         var saved=Saved();
         var binding=Pairing.Load(saved.Project);
         PakFiles.Require(card!=null && binding!=null && binding.Board==card.Board,"Capture and pair the project first.");
+        PakFiles.Require(!card.PendingBatch,"Finish recovery before pulling packs.");
         var snapshot=new Collection45(folder);
         PakFiles.Require(card.Differences(snapshot).Length==0,"Saved capture changed.");
         var changes=card.Changes(saved,binding);
@@ -172,6 +243,7 @@ internal sealed class MaintenanceWindow : Form
         var binding=Pairing.Load(project.Project);
         PakFiles.Require(binding!=null,"Pair the project before recording verification.");
         CaptureCard();
+        PakFiles.Require(!card.PendingBatch,"Finish recovery before verification.");
         PakFiles.Require(binding.Board==card.Board,"Wrong Pico.");
         PakFiles.Require(card.Differences(project).Length==0,"Project differs. Verification baseline unchanged.");
         Pairing.Bind(project.Project,card.Board,binding.Alias,true);

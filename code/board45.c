@@ -4,11 +4,17 @@
 #include "hardware/sync.h"
 #include "device45.h"
 
+#ifdef CPAK_BATCH
+#include "batch.h"
+#define STORAGE_LIMIT SCRATCH
+#else
+#define STORAGE_LIMIT LAYOUT_BASE
+#endif
 #define LED_PIN 25
 _Static_assert(PICO_FLASH_SIZE_BYTES == LAYOUT_FLASH_BYTES &&
                FLASH_SECTOR_SIZE == LAYOUT_SECTOR &&
                FLASH_PAGE_SIZE == CONFIG_PAGE &&
-               RESERVED_OFFSET == LAYOUT_BASE, "v0.2 flash geometry");
+               RESERVED_OFFSET == STORAGE_LIMIT, "v0.2 flash geometry");
 
 static const uint8_t *read_page(uint32_t offset) {
     if (offset < LAYOUT_BASE || offset >= UNIT_BASE || offset % CONFIG_PAGE)
@@ -75,6 +81,12 @@ static void run(void) {
     NavigationIO io = {{read_page,replace_page},load,reject_store};
     if (!nav_start(&nav,io,1,images[0],images[1],UNIT_BYTES,millis_now()) ||
         nav.config.generation != STANDARD_GENERATION) return;
+#ifdef CPAK_BATCH
+    if(batch_pending((const uint8_t *)XIP_BASE)) {
+        if(nav.status==MIRRORED) enter_usb(MAINTENANCE,nav.choice.bank);
+        return;
+    }
+#endif
     while (true) {
         bool down = getBootSelButton();
         uint32_t now = millis_now();

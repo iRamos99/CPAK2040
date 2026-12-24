@@ -52,6 +52,12 @@ if len(sys.argv) > 1:
     raw = elf.read_bytes()
     uf2 = elf.with_suffix(".uf2").read_bytes()
     limit = 0x10000000 + reserved if "v02" in elf.name else LIMIT
+    if "--batch" in sys.argv[2:]:
+        limit = 0x1008b000
+        binary = out / ("batch.exe" if os.name == "nt" else "batch")
+        subprocess.run(["gcc","-std=c11","-O2","-Wall","-Wextra","-Werror","-Icode",
+                        "code/batch.c","tests/batch.c","-o",binary],check=True)
+        subprocess.run([binary],check=True)
     verify(raw,uf2,limit=limit)
     for fmt in ("ELF","UF2"):
         a,b = bytearray(raw),bytearray(uf2)

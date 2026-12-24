@@ -30,6 +30,7 @@ internal static class MaintenanceTests
     internal static void Test()
     {
         var image=new byte[2097152];
+        for(int i=0x8b000;i<0x95000;i++) image[i]=255;
         var report=new byte[64];
         Encoding.ASCII.GetBytes("CPAK44A1ABCDEFGH").CopyTo(report,0);
         uint[] fields={2097152,0x98000,32768,45,1,0,0,1};
@@ -49,6 +50,7 @@ internal static class MaintenanceTests
         Pairing.Bind(project.Project,first.Board,"First",true);
         var pair=Pairing.Load(project.Project);
         Check(Pairing.Previous(first.Board,root)!="");
+        Check(new PushPreview(first,project,capture.Folder).Run(first,project).Contains("identical"));
         report[8]++;
         Seal(report,image);
         var second=new CardSnapshot(report,image);
@@ -60,6 +62,8 @@ internal static class MaintenanceTests
         Seal(report,image);
         var changed=new CardSnapshot(report,image);
         Check(changed.Differences(project).Length==1 && changed.Comparison(project,pair)[1].Contains("Device changed"));
+        string changedFolder=changed.Save(root);
+        Check(new PushPreview(changed,project,changedFolder).Blocked);
         var pull=changed.Pull(project,pair,new[]{0});
         Check(pull.Count==1 && pull[project.Files[0]].SequenceEqual(changed.Pack(0)) && !project.Files[0].Changed);
         Reject(()=>changed.Pull(project,pair,new[]{1}));
@@ -70,6 +74,79 @@ internal static class MaintenanceTests
         SaveSession.Commit(project,project.Files,null);
         Check(changed.Comparison(project,pair)[1].Contains("Conflict"));
         Check(first.Comparison(project,pair)[1].Contains("Project changed"));
+        project=new Collection45(project.Folder);
+        Check(new PushPreview(changed,project,changedFolder).Blocked);
+        var preview=new PushPreview(first,project,capture.Folder);
+        Check(preview.Count==1 && preview.Run(first,project).Contains("Simulation passed"));
+        Reject(()=>preview.Run(changed,project));
+        Reject(()=>preview.Run(second,project));
+        Reject(()=>preview.Begin().Stage(1,project.Files[0].Current));
+        Reject(()=>preview.Begin().Stage(0,new byte[32]));
+        Reject(()=>preview.Begin().Stage(0,first.Pack(0)));
+        Reject(()=>preview.Begin().Verify());
+        foreach(string step in new[]{"erase","program","verify"}) {
+            var interrupted=preview.Begin();
+            Reject(()=>interrupted.Stage(0,project.Files[0].Current,(phase,bytes)=>{
+                if(phase==step) throw new InvalidDataException("Interrupted");
+            }));
+            Reject(()=>interrupted.Verify());
+            Reject(()=>interrupted.Stage(0,project.Files[0].Current));
+        }
+        Reject(()=>preview.Begin().Stage(0,project.Files[0].Current,(phase,bytes)=>{
+            if(phase=="verify") bytes[CardSnapshot.Start]++;
+        }));
+        var drift=preview.Begin();
+        drift.Stage(0,project.Files[0].Current,(phase,bytes)=>{
+            if(phase=="verify") bytes[bytes.Length-1]++;
+        });
+        Reject(()=>drift.Verify());
+        var done=preview.Begin();
+        done.Stage(0,project.Files[0].Current);
+        Reject(()=>done.Stage(0,project.Files[0].Current));
+        done.Verify();
+        Reject(()=>done.Verify());
+        for(int i=1;i<45;i++) project.Files[i].Current=PackFile.Format();
+        SaveSession.Commit(project,project.Files,null);
+        project=new Collection45(project.Folder);
+        Reject(()=>preview.Run(first,project));
+        var sender=new BatchSender(first,project,capture.Folder);
+        byte[] pending=(byte[])first.Flash.Clone();
+        int pos=0;
+
+        var hello=new byte[64];
+        Encoding.ASCII.GetBytes("HID1").CopyTo(hello,0);
+        hello[8]=1;
+        Array.Copy(first.Report,8,hello,16,8);
+        Array.Copy(first.Report,40,hello,24,4);
+        Put(hello,60,CardSnapshot.Crc(hello,0,60));
+        Reject(()=>sender.Send(hello,frame=>new byte[64],i=>{}));
+        using(var stream=File.Create(".build/batch.frames")) {
+            stream.Write(first.Flash,0,first.Flash.Length);
+            sender.Send(hello,frame=>{
+                stream.Write(frame,0,64);
+                if(frame[0]==1) {
+                    Array.Copy(frame,16,pending,0x94000+pos,frame[2]);
+                    pos+=frame[2];
+                }
+                var ack=(byte[])frame.Clone();
+                ack[1]=(byte)(frame[0]==4?frame[1]+1:frame[0]==5?45:0);
+                Put(ack,60,CardSnapshot.Crc(ack,0,60));
+                return ack;
+            },i=>{});
+            foreach(var file in project.Files) stream.Write(file.Current,0,file.Current.Length);
+        }
+        project.Files[0].Current.CopyTo(pending,CardSnapshot.Start);
+        pending[CardSnapshot.Start+32768]=77;
+        var interruptedReport=(byte[])first.Report.Clone();
+        Seal(interruptedReport,pending);
+        var partial=new CardSnapshot(interruptedReport,pending);
+        var resume=new BatchSender(partial,project,partial.Save(root));
+        Check(resume.Resume && resume.Summary.Contains("44 packs to replace"));
+        Reject(()=>resume.CheckHello(hello));
+        var full=new PushPreview(first,project,capture.Folder);
+        Check(full.Count==45 && full.Run(first,project).Contains("Simulation passed"));
+        Check(first.Differences(new Collection45(capture.Folder)).Length==0 && Pairing.Load(project.Project).Verified==pair.Verified);
+        Console.WriteLine("PASS simulated 0/1/45, stale project, drift, conflicts, interruptions and duplicate commands");
         for(int i=0;i<45;i++) image[0x98000+i*32768]++;
         Seal(report,image);
         Check(new CardSnapshot(report,image).Differences(project).Length==45);

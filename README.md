@@ -1,5 +1,7 @@
 # CPAK2040
 
+[Phase 4.4B experimental HID deployment](docs/v0.2/phase-4-4B.md) has passed host simulation. Single-pack and ten-pack HID deployments passed verification.
+
 [Phase 4.4A maintenance](docs/v0.2/phase-4-4.md) adds read-only whole-card capture, pairing, comparison and local pull.
 
 [Phase 4.3 Pack Manager](docs/v0.2/phase-4-3.md) supports local projects, multi-folder edits and revision history.
