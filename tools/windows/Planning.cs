@@ -7,12 +7,13 @@ using System.Collections.Generic;
 
 internal sealed partial class Desk
 {
-    internal static string Consolidate(Collection45 backup,PackFile source,int pages,int slots,string rules)
+    internal static string Consolidate(Collection45 backup,PackFile source,int pages,int slots,string rules,
+        Action<PakNote,string,string> placement=null,List<string> exclusions=null)
     {
         PakFiles.Require(backup!=null && backup.Trusted && backup.Files.Contains(source) && !source.Locked,
             "Choose an unlocked source in a verified backup.");
         var eligible=new List<OfflinePack>();
-        var excluded=new List<string>();
+        var excluded=exclusions ?? new List<string>();
         foreach(var f in backup.Files.Where(f=>f.Name.Substring(0,3)==source.Name.Substring(0,3) &&
             f!=source && !f.Name.EndsWith("P09")))
         {
@@ -21,7 +22,7 @@ internal sealed partial class Desk
             if(p!=null && !f.Locked) eligible.Add(p);
             else excluded.Add(f.Name+" "+(f.Locked?"locked":status));
         }
-        return source.Read(0).Preview(eligible,pages,slots,rules)+
+        return source.Read(0).Preview(eligible,pages,slots,rules,placement)+
             "\r\n\r\nP09 and other folders are reserved. "+
             (excluded.Count==0?"":"Excluded   "+String.Join(", ",excluded));
     }
@@ -56,6 +57,12 @@ internal sealed partial class Desk
         int start=Backup.Files.IndexOf(LeftPane.File);
         int folderIndex=start/9;
         var folder=Backup.Files.Skip(folderIndex*9).Take(9).ToArray();
+#if CPAK_STUDIO
+        if(DeviceTheme!=null) {
+            using(var preview=new LayoutPreview(this,folder,start%9)) preview.ShowDialog(this);
+            return;
+        }
+#endif
         using(var dialog=new Form { Text="F0"+(folderIndex+1)+"   /   Layout preview only",
             Font=Font,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(800,264),BackColor=Color.White })
         {
@@ -109,6 +116,12 @@ internal sealed partial class Desk
     void ShowPlan()
     {
         PakFiles.Require(LeftPane.File!=null,"Select a source pack on the left.");
+#if CPAK_STUDIO
+        if(DeviceTheme!=null) {
+            using(var preview=new ConsolidationPreview(this,Backup,LeftPane.File)) preview.ShowDialog(this);
+            return;
+        }
+#endif
         using(var dialog=new Form { Text=LeftPane.File.Name+"   /   Consolidation preview",
             Font=Font,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(745,440) })
         {

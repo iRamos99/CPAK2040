@@ -184,7 +184,8 @@ internal sealed class OfflinePack
         PakFiles.Require(Load(path,bytes.Length).SequenceEqual(bytes),"Output verification failed.");
     }
 
-    internal string Preview(IEnumerable<OfflinePack> available, int pages, int slots, string rules)
+    internal string Preview(IEnumerable<OfflinePack> available, int pages, int slots, string rules,
+        Action<PakNote,string,string> placement=null)
     {
         PakFiles.Require(!Protected,"Select a numbered source other than P09.");
         PakFiles.Require(pages>=0 && pages<=123 && slots>=0 && slots<=16,"Invalid reserve.");
@@ -216,8 +217,10 @@ internal sealed class OfflinePack
                 else if (remaining<space) { best=id; space=remaining; }
             }
             if (best!=null) targets[best].Add(note);
+            string reason=best!=null ? "" : rejected.Count==0 ? "No eligible packs" : String.Join(", ",rejected);
+            if(placement!=null) placement(note,best,reason);
             report.AppendLine("Slot "+note.Slot+"  "+note.Title+"  ("+note.Pages+" pages) -> "+
-                (best ?? "UNPLACED  "+(rejected.Count==0 ? "No eligible packs" : String.Join(", ",rejected))));
+                (best ?? "UNPLACED  "+reason));
         }
         return report.Length==0 ? "This pack is empty." : report.ToString();
     }

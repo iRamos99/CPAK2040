@@ -162,6 +162,8 @@ internal sealed class Project
         return summary.Count>0 ? String.Join(", ",summary) : "Pack image changed (same note titles and data)";
     }
 
+    internal static string PackSummary(byte[] image) { return Describe(Readable(image),image); }
+
     static OfflinePack Readable(byte[] image)
     {
         try { return new OfflinePack("Pack",image); }

@@ -9,7 +9,11 @@ using System.Windows.Media.Imaging;
 internal static class StudioSmoke
 {
     [STAThread]
-    public static void Main() { Desk.Studio.Test(); }
+    public static int Main()
+    {
+        try { Desk.Studio.Test(); return 0; }
+        catch(Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
 }
 
 internal sealed partial class Desk
@@ -22,6 +26,8 @@ internal sealed partial class Desk
         }
         void Render(string name,int width,int height)
         {
+            // Settle pending ElementHost size changes before measuring the offscreen root.
+            Root.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(delegate {}));
             Root.Measure(new Size(width,height));
             Root.Arrange(new Rect(0,0,width,height));
             Root.UpdateLayout();
@@ -105,7 +111,7 @@ internal sealed partial class Desk
                     Check(!controls[2].Visible,"Eject details collapse");
                 }
                 var unified=ui.BuildDeviceMenu(null);
-                Check(((MenuItem)unified.Items[3]).IsEnabled,"Idle unified eject without project");
+                Check(((MenuItem)unified.Items[2]).IsEnabled,"Idle unified eject without project");
                 ui.ejecting=true;
                 Check(!ui.CanEject(),"No double eject");
                 ui.ejecting=false;
@@ -114,26 +120,49 @@ internal sealed partial class Desk
                     Check(!ui.CanEject(),"No eject during device operation");
                     desk.RemoveOwnedForm(busy);
                 }
-                Check(((MenuItem)unified.Items[0]).IsEnabled && !((MenuItem)unified.Items[1]).IsEnabled,"Unified needs project for restore");
+                Check(((MenuItem)unified.Items[0]).IsEnabled && unified.Items.Count==3,"Unified manage and eject");
                 ui.mode="Offline";
                 Console.WriteLine("PASS device menu states and project backup dialog");
                 ui.light=false;
                 ui.Palette();
-                ui.Render("empty",1100,610);
+                ui.Refresh();
+                ui.Render("empty",1010,610);
                 desk.Open(true,project.Folder);
+                MaintenanceWindow.CheckDeviceViews(desk,desk.Backup,dir);
+                ui.light=true;
+                ui.Palette();
+                MaintenanceWindow.CheckDeviceViews(desk,desk.Backup,Directory.CreateDirectory(Path.Combine(dir,"light")).FullName,"-light");
+                ui.light=false;
+                ui.Palette();
                 desk.Navigate(Path.Combine(folder,"TestCreate01.mpk"));
                 ui.Refresh();
                 Check(ui.lists[0].Items.Count==3 && ui.files.Items.Count==7 && desk.RightPane.File.Name=="TESTCREATE01","Open");
                 ui.mode="Unified USB";
-                Check(((MenuItem)ui.BuildDeviceMenu(null).Items[1]).IsEnabled,"Unified restore enabled");
-                using(var restore=new MaintenanceWindow(desk,desk.Backup,false,44))
-                    Check(restore.Text.Contains("F05P09"),"Single restore target");
+                Check(ui.replace.IsEnabled,"Local replacement enabled");
+                desk.StageReplacement(PackFile.Format(),"sample.mpk",message=>true);
+                Check(desk.PendingCount==1,"Local replacement staged");
+                using(var review=new SaveReview(desk,new[]{desk.LeftPane.File},f=>true,Desk.Summary)) {
+                    Check(review.Revision.MaxLength==240 && review.Files.Items.Count==1,"Project revision field");
+                    MaintenanceWindow.RenderDeviceView(review.Root,"save",900,438);
+                    review.Revision.Text="  Update notes  ";
+                    Check(review.Message=="Update notes","Revision text");
+                }
+                desk.Undo();
+                ui.Refresh();
+                Check(desk.PendingCount==0,"Local replacement undone");
+                desk.StageReplacement(PackFile.Format(),"cancel.mpk",message=>false);
+                Check(desk.PendingCount==0,"Cancel replacement");
+                desk.LeftPane.File.Locked=true;
+                try { desk.StageReplacement(PackFile.Format(),"locked.mpk",message=>true); Check(false,"Lock bypass"); }
+                catch(InvalidDataException) {}
+                desk.LeftPane.File.Locked=false;
                 ui.mode="Offline";
                 ui.lists[0].SelectedIndex=0;
                 Check(ui.copy.IsEnabled,"Copy enabled");
                 ui.Render("dark",1344,756);
                 var viewer=Viewer(ui.files);
-                Check(viewer.VerticalOffset==viewer.ScrollableHeight,"Selected file visible");
+                Check(viewer.VerticalOffset==viewer.ScrollableHeight,"Selected file visible, offset "+
+                    viewer.VerticalOffset+" of "+viewer.ScrollableHeight+", root "+ui.Root.RenderSize);
                 ui.copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(desk.PendingCount==1 && ui.lists[1].Items.Count==1,"Copy");
                 ui.undoAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -150,6 +179,12 @@ internal sealed partial class Desk
                 ui.Refresh();
                 ui.Render("light",1280,666);
                 Check(desk.PendingCount==2 && ui.lists[0].Items.Count==3 && ui.lists[1].Items.Count==0,"Initialize and move");
+                using(var review=new SaveReview(desk,new[]{desk.LeftPane.File,desk.RightPane.File},desk.Backup.Files.Contains,Desk.Summary)) {
+                    MaintenanceWindow.RenderDeviceView(review.Root,"save-light",900,490);
+                    Check(review.Files.Items.Count==2 && review.Revision.Parent!=null,"Mixed project and local review");
+                }
+                using(var review=new SaveReview(desk,new[]{desk.RightPane.File},f=>false,Desk.Summary))
+                    Check(review.Revision.Parent==null && review.Message=="","Local-only review");
                 desk.Undo();
                 Check(desk.PendingCount==0 && desk.LeftPane.File.Current.SequenceEqual(raw) && desk.RightPane.File.Read(2).Notes.Count==3,"Atomic undo");
                 ui.cells[8].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -161,10 +196,111 @@ internal sealed partial class Desk
                 var reopened=new Collection45(project.Folder);
                 Check(reopened.Trusted && reopened.Files[8].Read(0).Notes.Count==3 &&
                     reopened.Files[10].Current.SequenceEqual(raw),"Verified project save");
+                var clone=Project.Create(Path.Combine(dir,"NewDestination"),"Destination",null);
+                Pairing.Bind(clone.Project,"0123456789ABCDEF","Destination",true);
+                var baseline=Pairing.Load(clone.Project).Verified;
+                desk.Open(true,clone.Folder);
+                desk.StageClone(reopened);
+                Check(desk.PendingCount>0 && desk.Backup.Files[0].Current.SequenceEqual(data),"Clone stage");
+                desk.Undo();
+                Check(desk.PendingCount==0 && Pairing.Load(desk.Backup.Project).Verified==baseline,"Clone undo retains baseline");
+                desk.StageClone(reopened);
+                desk.CommitAll("Apply clone");
+                Check(Pairing.Load(new Collection45(clone.Folder).Project).Verified==baseline &&
+                    new Collection45(project.Folder).Project.Head.SequenceEqual(reopened.Project.Head),"Independent clone");
                 Check(File.ReadAllBytes(Path.Combine(folder,"Bundle.mpk")).SequenceEqual(
                     Enumerable.Repeat(data,4).SelectMany(x=>x)),"Source unchanged");
             }
             Console.WriteLine("PASS Studio rendering, project, local, copy, undo, P09, bundle, format and move");
         }
+    }
+}
+
+internal sealed partial class MaintenanceWindow
+{
+    internal static void RenderDeviceView(FrameworkElement root,string name,int width,int height)
+    {
+        root.Measure(new Size(width,height));
+        root.Arrange(new Rect(0,0,width,height));
+        root.UpdateLayout();
+        var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using(var stream=File.Create(Path.Combine(".build","studio-"+name+".png"))) encoder.Save(stream);
+    }
+
+    internal static void CheckDeviceViews(Desk desk,Collection45 source,string dir,string suffix="")
+    {
+        using(var plan=new ConsolidationPreview(desk,source,source.Files[0])) {
+            PakFiles.Require(plan.Placed==3,"Expected three placements");
+            RenderDeviceView(plan.Root,"consolidate"+suffix,920,555);
+            plan.Slots.Text="16";
+            plan.Preview();
+            PakFiles.Require(plan.Placed==0,"Reserved note slots");
+            plan.Pages.Text="124";
+            plan.Preview();
+            PakFiles.Require(plan.Placed==0,"Invalid reserve");
+        }
+        var folder=source.Files.Take(9).ToArray();
+        using(var layout=new LayoutPreview(desk,folder,0)) {
+            PakFiles.Require(layout.Merge.IsEnabled && !layout.Split.IsEnabled,"Initial layout");
+            layout.Merge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            RenderDeviceView(layout.Root,"layout"+suffix,920,415);
+            PakFiles.Require(layout.Split.IsEnabled,"Preview merge");
+            layout.Split.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PakFiles.Require(!layout.Split.IsEnabled && !source.Files.Any(f=>f.Changed),"Preview isolation");
+        }
+        using(var last=new LayoutPreview(desk,folder,7))
+            PakFiles.Require(!last.Merge.IsEnabled,"P09 boundary");
+        var image=new byte[CardSnapshot.FlashSize];
+        var report=new byte[64];
+        System.Text.Encoding.ASCII.GetBytes("CPAK46U1ABCDEFGH").CopyTo(report,0);
+        uint[] fields={2097152,0x98000,32768,45,1,0,0,7,1};
+        for(int i=0;i<fields.Length;i++) BitConverter.GetBytes(fields[i]).CopyTo(report,16+i*4);
+        for(int i=0x8b000;i<0x95000;i++) image[i]=255;
+        foreach(int offset in new[]{0x95000,0x96000}) {
+            System.Text.Encoding.ASCII.GetBytes("LAY\x01").CopyTo(image,offset);
+            image[offset+4]=1;
+            for(int j=8;j<13;j++) image[offset+j]=255;
+            BitConverter.GetBytes(CardSnapshot.Crc(image,offset,252)).CopyTo(image,offset+252);
+        }
+        var empty=PackFile.Format();
+        for(int i=0;i<45;i++) empty.CopyTo(image,CardSnapshot.Start+i*32768);
+        BitConverter.GetBytes(CardSnapshot.Crc(image,0,image.Length)).CopyTo(report,40);
+        BitConverter.GetBytes(CardSnapshot.Crc(report,0,60)).CopyTo(report,60);
+        var device=new CardSnapshot(report,image);
+        var saved=device.Save(dir);
+        var local=Project.Create(Path.Combine(dir,"device-demo"),"Test Pico 01",new Collection45(saved));
+        PakFiles.Require(!Pairing.VerifyMatch(device,local),"Unexpected auto-pair");
+        Pairing.Bind(local.Project,device.Board,"Pico 9F2B",false);
+        PakFiles.Require(Pairing.VerifyMatch(device,local),"Expected automatic verification");
+        var baseline=Pairing.Load(local.Project).Verified;
+        Pairing.Bind(local.Project,device.Board,"Test Pico",false);
+        PakFiles.Require(Pairing.Load(local.Project).Verified==baseline,"Rename changed baseline");
+        foreach(int index in new[]{0,22,44}) local.Files[index].Current=source.Files[0].Current;
+        SaveSession.Commit(local,local.Files,null);
+        local=new Collection45(local.Folder);
+        PakFiles.Require(!Pairing.VerifyMatch(device,local) && Pairing.Load(local.Project).Verified==baseline,"Differences changed baseline");
+        using(var deviceWindow=new MaintenanceWindow(desk,local)) {
+            deviceWindow.BindCapture(device,saved);
+            deviceWindow.captured="12:30:00";
+            deviceWindow.RenderDevice();
+            var changes=device.Changes(local,Pairing.Load(local.Project));
+            PakFiles.Require(changes.Count==3 && Strip(changes).Children.Count==45,"Device comparison");
+            RenderDeviceView(deviceWindow.view,"manage"+suffix,1000,620);
+            using(var confirm=new System.Windows.Forms.Form {Text="Confirm physical write"}) {
+                deviceWindow.BuildReview(confirm,local,false);
+                RenderDeviceView((FrameworkElement)((System.Windows.Forms.Integration.ElementHost)confirm.Controls[0]).Child,"confirm"+suffix,840,580);
+            }
+            report[8]++;
+            BitConverter.GetBytes(CardSnapshot.Crc(report,0,60)).CopyTo(report,60);
+            var other=new CardSnapshot(report,image);
+            PakFiles.Require(!Pairing.VerifyMatch(other,local),"Wrong-board verification");
+            deviceWindow.BindCapture(other,saved);
+            deviceWindow.RenderDevice();
+            RenderDeviceView(deviceWindow.view,"different"+suffix,800,490);
+        }
+        Console.WriteLine("PASS device view, strip, automatic verification, alias, physical review and wrong Pico");
     }
 }

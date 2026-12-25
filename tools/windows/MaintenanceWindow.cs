@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
-internal sealed class MaintenanceWindow : Form
+internal sealed partial class MaintenanceWindow : Form
 {
     readonly Collection45 open;
     readonly TextBox alias=new TextBox { Width=240, MaxLength=80 };
@@ -18,16 +18,22 @@ internal sealed class MaintenanceWindow : Form
     string folder;
 
     readonly Desk desk;
-    readonly int single;
+    internal Collection45 CloneSource {get; private set;}
     internal string CreatedFolder;
 
-    internal MaintenanceWindow(Desk desk,Collection45 backup,bool projectTools=false,int single=-1)
+    internal MaintenanceWindow(Desk desk,Collection45 backup,bool projectTools=false,bool startPush=false)
     {
         this.desk=desk;
-        this.single=single;
+
         open=backup;
         Text=projectTools?"CPAK2040   /   Project backup and restore":"CPAK2040   /   Maintenance";
         Font=new Font("Segoe UI",10);
+#if CPAK_STUDIO
+        if(!projectTools && desk.DeviceTheme!=null) {
+            SetupView(startPush);
+            return;
+        }
+#endif
         ClientSize=new Size(960,540);
         buttons.AutoScroll=true;
         buttons.WrapContents=false;
@@ -41,14 +47,6 @@ internal sealed class MaintenanceWindow : Form
         Controls.Add(report);
         Controls.Add(header);
         Controls.Add(buttons);
-        if(single>=0) {
-            Text="Restore "+PakFiles.Name(single);
-            Add("Preview push",PreviewPush);
-            Add("Review and restore...",Push);
-            report.Text="Saved the local revision. Review the single target "+PakFiles.Name(single)+
-                " before confirming. Closing this window leaves the Pico unchanged.";
-            return;
-        }
         Add("Capture / compare",CaptureCard);
         Add("Backup as project",BackupAsProject);
         if(!projectTools) Add("Pair / rename",Pair);
@@ -91,7 +89,10 @@ internal sealed class MaintenanceWindow : Form
         report.Text="Reading and verifying flash...";
         report.Refresh();
         var read=CardSnapshot.Capture();
-        string saved=read.Save(recovery);
+        BindCapture(read,read.Save(recovery));
+    }
+    void BindCapture(CardSnapshot read,string saved)
+    {
         card=read;
         folder=saved;
         report.Text="Board   "+card.Board+"    /    Active   "+PakFiles.Name(card.Selected)+
@@ -125,9 +126,18 @@ internal sealed class MaintenanceWindow : Form
         buttons.Enabled=false;
         try {
             Saved();
+#if CPAK_STUDIO
+            if(view!=null) {
+                pushVerified=transferStarted=false;
+                ShowBusy("Preparing push and verifying the recovery copy…");
+                await ReadDevice(true,true);
+                var bindingAtReview=Pairing.Load(open.Project);
+                if(bindingAtReview==null || bindingAtReview.Board!=card.Board) return;
+                if(!card.PendingBatch && card.Differences(Saved()).Length==0) return;
+            } else
+#endif
             CaptureCard();
             var expected=Saved();
-            if(single>=0) Desk.CheckSingleTarget(card,expected,single);
             var sender=new BatchSender(card,expected,folder);
             var before=card;
             using(var hid=new BatchHid()) {
@@ -135,6 +145,12 @@ internal sealed class MaintenanceWindow : Form
                 sender.CheckHello(hello);
                 report.Text=sender.Summary;
                 UseWaitCursor=false;
+#if CPAK_STUDIO
+                if(view!=null) {
+                    if(!ReviewWrite(expected,sender.Resume)) return;
+                    ShowBusy("Checking the device again before writing…");
+                } else
+#endif
                 using(var confirm=new Form {Text="Confirm physical Pico writes",ClientSize=new Size(760,460),
                     StartPosition=FormStartPosition.CenterParent,Font=Font}) {
                     confirm.Controls.Add(new TextBox {Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,
@@ -150,14 +166,22 @@ internal sealed class MaintenanceWindow : Form
                 }
                 CheckCaptureCard();
                 var current=Saved();
-                if(single>=0) Desk.CheckSingleTarget(card,current,single);
                 var reviewed=new BatchSender(card,current,folder);
                 PakFiles.Require(sender.Summary==reviewed.Summary && hello.SequenceEqual(hid.Read()),"Review expired.");
                 report.Text="Writing batch. Keep the Pico connected.\r\nRecovery copy   "+folder;
                 using(Unified.Lock(before)) {
                     PakFiles.Require(hello.SequenceEqual(hid.Read()),"Device session changed.");
                     card=null;
-                    var progress=new Progress<int>(i=>Text="Writing "+PakFiles.Name(i));
+#if CPAK_STUDIO
+                    transferStarted=true;
+                    if(view!=null) ShowBusy("Writing packs. Keep USB connected through verification.");
+#endif
+                    var progress=new Progress<int>(i=>{
+                        Text="Writing "+PakFiles.Name(i);
+#if CPAK_STUDIO
+                        if(view!=null && busy) ShowBusy(Text+"   •   Keep USB connected");
+#endif
+                    });
                     await System.Threading.Tasks.Task.Run(()=>sender.Send(hello,hid.Exchange,((IProgress<int>)progress).Report));
                 }
             }
@@ -167,6 +191,9 @@ internal sealed class MaintenanceWindow : Form
             }
             report.AppendText("\r\nFirmware checks passed. Waiting for fresh USB readback. Do not repeat the push.");
             Text="Verifying all packs";
+#if CPAK_STUDIO
+            if(view!=null) ShowBusy("Waiting for USB to reconnect and verify all 45 packs…");
+#endif
             var next=await Unified.Reconnect(before,expected);
             var verified=Saved();
             before.CheckReconnect(next,verified);
@@ -176,6 +203,10 @@ internal sealed class MaintenanceWindow : Form
             Pairing.Bind(verified.Project,next.Board,binding.Alias,true);
             card=next;
             folder=saved;
+            alias.Text=binding.Alias;
+#if CPAK_STUDIO
+            pushVerified=true;
+#endif
             report.AppendText("\r\nVerified all 45 packs, selection and layout.\r\nPost-write capture   "+folder);
         } catch(Exception e) {
             MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
@@ -183,6 +214,9 @@ internal sealed class MaintenanceWindow : Form
             busy=false;
             Text=originalTitle;
             buttons.Enabled=true;
+#if CPAK_STUDIO
+            if(view!=null) FinishPush();
+#endif
         }
     }
 
@@ -192,7 +226,6 @@ internal sealed class MaintenanceWindow : Form
         CaptureCard();
         PakFiles.Require(!card.PendingBatch,"Use Push to review recovery of the pending batch.");
         var project=Saved();
-        if(single>=0) Desk.CheckSingleTarget(card,project,single);
         var preview=new PushPreview(card,project,folder);
         var live=CardSnapshot.Capture();
         report.Text="PREVIEW ONLY    /    No device writes or pairing updates\r\n"+
@@ -212,15 +245,27 @@ internal sealed class MaintenanceWindow : Form
         if(card==null) CaptureCard();
         UseWaitCursor=false;
         PakFiles.Require(!card.PendingBatch,"Finish recovery before creating a paired project.");
-        string dest=desk.ProjectDestination(this,"Backup as project","Create and open a local copy paired with this Pico.");
+        CreateFromDevice(null);
+    }
+    void CreateFromDevice(Collection45 sourceProject)
+    {
+        bool cloning=sourceProject!=null;
+        string dest=desk.ProjectDestination(this,cloning?"Clone for this Pico":"Backup as project",
+            cloning?"Start with this Pico, then stage the source packs for review.":"Create and open a local copy paired with this Pico.");
         if(dest==null || !Approve(dest,true)) return;
         UseWaitCursor=true;
         var source=new Collection45(folder);
         PakFiles.Require(card.Differences(source).Length==0,"Local capture changed.");
         CheckCaptureCard();
+        if(cloning) {
+            var current=Saved();
+            PakFiles.Require(current.Project.Id==sourceProject.Project.Id &&
+                current.Project.Head.SequenceEqual(sourceProject.Project.Head),"Source changed. Reopen it before cloning.");
+        }
         var copy=Project.Create(dest,Path.GetFileName(dest),source);
         PakFiles.Require(card.Differences(copy).Length==0,"Project creation mismatch.");
         Pairing.Bind(copy.Project,card.Board,alias.Text,true);
+        CloneSource=sourceProject;
         CreatedFolder=copy.Folder;
         DialogResult=DialogResult.OK;
     }
@@ -228,6 +273,9 @@ internal sealed class MaintenanceWindow : Form
     {
         PakFiles.Require(alias.Text.Trim().Length>0,"Enter an alias.");
         string warning=Pairing.Previous(card.Board,project);
+#if CPAK_STUDIO
+        if(view!=null) return EditAlias(false,project,warning);
+#endif
         return MessageBox.Show(this,warning+"Pair "+card.Board+" ("+alias.Text+") with\r\n"+project+
             "?\r\n\r\n"+(creating?"This creates and opens a local project. The Pico stays unchanged.":"Only local pairing metadata will change."),Text,MessageBoxButtons.YesNo,
             MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
@@ -240,6 +288,8 @@ internal sealed class MaintenanceWindow : Form
         var binding=Pairing.Load(project.Project);
         PakFiles.Require(binding==null || binding.Board==card.Board,"This project belongs to another device.");
         if(!Approve(project.Folder)) return;
+        CheckCaptureCard();
+        project=Saved();
         Pairing.Bind(project.Project,card.Board,alias.Text,card.Differences(project).Length==0);
         report.AppendText("\r\nPaired with "+card.Board+" as "+alias.Text+".\r\n");
     }
@@ -253,6 +303,16 @@ internal sealed class MaintenanceWindow : Form
         PakFiles.Require(card.Differences(snapshot).Length==0,"Saved capture changed.");
         var changes=card.Changes(saved,binding);
         PakFiles.Require(changes.Count>0,"All packs already match.");
+#if CPAK_STUDIO
+        if(view!=null) {
+            int[] selected=SelectPull(changes);
+            if(selected==null) return;
+            Saved();
+            Pulled=card.Pull(open,binding,selected);
+            Close();
+            return;
+        }
+#endif
         using(var d=new Form { Text="Pull from local snapshot",Font=Font,ClientSize=new Size(870,480),
             StartPosition=FormStartPosition.CenterParent })
         {

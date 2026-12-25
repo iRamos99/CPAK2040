@@ -145,6 +145,17 @@ internal sealed partial class Desk
     bool Review(out string message)
     {
         message="";
+#if CPAK_STUDIO
+        if(DeviceTheme!=null) {
+            using(var dialog=new SaveReview(this,AllFiles().Where(f=>f.Changed).OrderBy(f=>f.PathName).ToArray(),
+                f=>Backup!=null && Backup.Project!=null && Backup.Files.Contains(f),Summary)) {
+                var result=dialog.ShowDialog(this);
+                if(result==DialogResult.Retry) ReturnToFile(dialog.Target);
+                message=dialog.Message;
+                return result==DialogResult.OK;
+            }
+        }
+#endif
         using(var dialog=new Form { Text="Review pending changes",Font=Font,ClientSize=new Size(850,440),StartPosition=FormStartPosition.CenterParent })
         {
             var rows=Rows(38,-100,32,34,46);
@@ -173,12 +184,15 @@ internal sealed partial class Desk
             list.DoubleClick+=delegate { if(list.SelectedItems.Count==1) dialog.DialogResult=DialogResult.Retry; };
             var result=dialog.ShowDialog(this);
             if(result==DialogResult.Retry) {
-                var file=(PackFile)list.SelectedItems[0].Tag;
-                if(Backup!=null && Backup.Files.Contains(file)) { LeftPane.File=file; RefreshAll(); }
-                else Navigate(file.PathName);
+                ReturnToFile((PackFile)list.SelectedItems[0].Tag);
             }
             message=input.Text.Trim();
             return result==DialogResult.OK;
         }
+    }
+    void ReturnToFile(PackFile file)
+    {
+        if(Backup!=null && Backup.Files.Contains(file)) { LeftPane.File=file; RefreshAll(); }
+        else Navigate(file.PathName);
     }
 }

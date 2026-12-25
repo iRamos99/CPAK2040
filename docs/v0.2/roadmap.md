@@ -97,6 +97,12 @@ the mode-switching proposal. Follow the [4.6 progress tracker](phase-4-6.md)
 for volume design, firmware, Pack Manager, reconnect and bench acceptance.
 Use the [4.6 setup guide](new-pico.md) for new boards. The [4.4B procedure](new-pico-4-4B.md) remains available for older firmware.
 
+## 4.7. Pack Manager device workflows
+
+[Development build and acceptance checklist](phase-4-7.md). Keep the 4.6
+firmware. Validate automatic comparison, local replacement, clone for another
+Pico and the physical write review on Windows before closing this phase.
+
 ## 5. Standard N64 bus and save integrity — assembled board required
 
 Measure the original GPIO loop and address/control signals before enabling

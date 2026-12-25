@@ -54,10 +54,9 @@ internal static class MaintenanceTests
         catch(IOException ex) { Check(ex.Message.Contains("Keep it connected")); }
         before.VerifyViews(before.Pack);
         Reject(()=>before.VerifyViews(i=>i==44?new byte[0]:before.Pack(i)));
-        Desk.CheckSingleTarget(before,saved,0);
-        Reject(()=>Desk.CheckSingleTarget(before,saved,1));
+        Check(before.Differences(saved).SequenceEqual(new[]{saved.Files[0].Name}));
         saved.Files[0].Locked=true;
-        Reject(()=>Desk.CheckSingleTarget(before,saved,0));
+        Reject(()=>new BatchSender(before,saved,before.Save(root)));
         saved.Files[0].Locked=false;
         var sender=new BatchSender(before,saved,before.Save(root));
         byte[] hello=new byte[64];
@@ -94,7 +93,7 @@ internal static class MaintenanceTests
         image[0x1fffff]++;
         image[CardSnapshot.Start]++;
         Seal(report,image);
-        Reject(()=>Desk.CheckSingleTarget(new CardSnapshot(report,image),saved,0));
+        Check(new CardSnapshot(report,image).Differences(saved).Length==2);
         Console.WriteLine("PASS unified reports, 45 file views, single target isolation and stale/changed readback rejection");
     }
 

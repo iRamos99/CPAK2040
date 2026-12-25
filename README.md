@@ -2,6 +2,8 @@
 
 **[Phase 4.6 unified USB](docs/v0.2/phase-4-6.md)** passed standalone testing on the original Pico. After startup, hold BOOTSEL until the blink at two seconds and release. Copy saves from the read-only CPAK46USB drive or use Pack Manager 4.6.0 for confirmed writes. Keep the Pico disconnected from the controller. N64 bus validation remains open.
 
+**[Pack Manager 4.7 development build](docs/v0.2/phase-4-7.md)** uses the same 4.6 firmware. Manage device automatically checks the paired project. Replace MPK stages a local edit for review.
+
 **[Set up a new Pico with 45 Controller Paks](docs/v0.2/new-pico.md)**
 
 [Phase 4.5 desktop workspace](docs/v0.2/phase-4-5.md) adds a WPF pack matrix and dual inspectors. Build with `./tools/windows/build.ps1 -Studio`.

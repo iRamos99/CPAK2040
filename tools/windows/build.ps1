@@ -13,7 +13,7 @@ if ($V02) {
 if ($Studio) {
     $wpf = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
     $defines += @('/define:CPAK_STUDIO',"/lib:$wpf",'/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,WindowsFormsIntegration.dll,System.Xaml.dll','/resource:tools\windows\Studio.xaml,Studio.xaml')
-    $offline += @('tools\windows\Studio.cs','tools\windows\StudioViews.cs')
+    $offline += @('tools\windows\Studio.cs','tools\windows\StudioViews.cs','tools\windows\DeviceView.cs','tools\windows\DialogUI.cs','tools\windows\SaveReview.cs','tools\windows\PlanningViews.cs')
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Push-Location (Join-Path $PSScriptRoot '..\..')
@@ -33,7 +33,7 @@ try {
             if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
             & .\.build\StudioTests.exe
             if ($LASTEXITCODE) { throw 'Workspace tests failed' }
-            $suffix += '-phase4.6.0'
+            $suffix += '-phase4.7.1-dev'
         }
         elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }

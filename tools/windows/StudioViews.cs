@@ -17,7 +17,7 @@ internal sealed partial class Desk
         readonly ListBox[] lists={new ListBox(),new ListBox()};
         readonly ListBox files=new ListBox();
         readonly Grid[,] meters=new Grid[2,2];
-        Button copy,move,remove,export,controller,consolidate,layout;
+        Button replace,copy,move,remove,export,controller,consolidate,layout;
         TextBlock noFiles;
         readonly System.Windows.Shapes.Rectangle[] dropFrames=new System.Windows.Shapes.Rectangle[2];
         bool updating;
@@ -46,7 +46,9 @@ internal sealed partial class Desk
                 var actions=Row(pane,2,false);
                 var tools=Bar(actions,HorizontalAlignment.Left);
                 locks[k]=Command(tools,"Lock","\uE72E",()=>d.ToggleLock(sides[k]));
-                formats[k]=Command(Bar(actions),"Format","\uE7BA",()=>d.Format(sides[k]));
+                var right=Bar(actions);
+                if(k==0) replace=Command(right,"Replace MPK…","\uE8AB",d.ReplacePack,"Stage a local 32 KiB replacement");
+                formats[k]=Command(right,"Format","\uE7BA",()=>d.Format(sides[k]));
                 formats[k].SetResourceReference(Control.ForegroundProperty,"Danger");
                 if(k==0) {
                     var legend=Bar(head);
@@ -58,6 +60,8 @@ internal sealed partial class Desk
                     BuildMatrix(body);
                     consolidate=Command(tools,"Consolidate","\uE8F1",d.ShowPlan);
                     layout=Command(tools,"Layout","\uE80A",d.ShowLayout,"Merge or split preview");
+                    foreach(var item in new[]{locks[0],consolidate,layout,replace,formats[0]})
+                        item.Padding=new Thickness(5,6,5,6);
                 } else {
                     Command(Bar(head),"New MPK","\uE710",d.NewLocalDialog);
                     controller=Command(tools,"Controller 1  ▾","",null);
@@ -314,6 +318,7 @@ internal sealed partial class Desk
             locks[k].IsEnabled=file!=null && (k!=0 || d.Backup.Trusted);
             Caption(locks[k],file!=null && file.Locked?"Unlock":"Lock");
             formats[k].IsEnabled=Editable(k);
+            if(k==0) replace.IsEnabled=formats[k].IsEnabled && d.Backup!=null && d.Backup.Project!=null;
             exports[k].IsEnabled=file!=null && file.Problem==null;
             imports[k].IsEnabled=formats[k].IsEnabled && (pack!=null || state=="Unformatted");
             capacities[k].Text=pack==null?(file==null?"Select a pack above":state):

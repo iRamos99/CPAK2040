@@ -223,6 +223,14 @@ internal sealed class Pairing
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return others.Length==0?"":"Other projects previously paired here:\r\n"+String.Join("\r\n",others)+"\r\n\r\n";
     }
+    internal static bool VerifyMatch(CardSnapshot card,Collection45 saved)
+    {
+        var pair=Load(saved.Project);
+        if(card.PendingBatch || pair==null || pair.Board!=card.Board || card.Differences(saved).Length!=0) return false;
+        if(pair.Verified!=Encoding.ASCII.GetString(saved.Project.Head))
+            Bind(saved.Project,card.Board,pair.Alias,true);
+        return true;
+    }
     internal static void Bind(Project project,string board,string alias,bool verified)
     {
         string index=Index(board);

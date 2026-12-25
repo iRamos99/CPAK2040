@@ -183,12 +183,15 @@ internal sealed partial class Desk : Form
         using(var dialog=new PakManager()) dialog.ShowDialog(this);
     }
     void Maintenance() { OpenMaintenance(false); }
-    void OpenMaintenance(bool projectTools)
+    void OpenMaintenance(bool projectTools,bool startPush=false)
     {
         if(!ResolvePending()) return;
-        using(var window=new MaintenanceWindow(this,Backup,projectTools)) {
+        using(var window=new MaintenanceWindow(this,Backup,projectTools,startPush)) {
             window.ShowDialog(this);
-            if(window.CreatedFolder!=null) Open(true,window.CreatedFolder);
+            if(window.CreatedFolder!=null) {
+                Open(true,window.CreatedFolder);
+                if(window.CloneSource!=null) StageClone(window.CloneSource);
+            }
             else if(window.Pulled!=null) {
                 foreach(var edit in window.Pulled) edit.Key.VerifiedRestore=edit.Value;
                 Apply(window.Pulled);

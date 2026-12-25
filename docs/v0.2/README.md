@@ -132,8 +132,9 @@ single-unit snapshot alone makes a multi-unit transaction safe.
 Use USB only with the controller disconnected. Backup exposes one read-only
 file per logical pack, including all five P09s, with the exact image size.
 Capture the layout with full backups. In 4.6, use **Device → Manage device**
-for verified captures and reviewed project pushes. **Restore one MPK** stages
-one 32 KiB image in a matching paired project. Physical writes require
+for verified captures and reviewed project pushes. In [Pack Manager 4.7](phase-4-7.md),
+**Replace MPK** beside Format stages a 32 KiB image offline. Save the local
+revision and review all differences before pushing. Physical writes require
 separate confirmation. Verify all 45 images after reconnecting.
 Pack Manager must reject ambiguous devices, incompatible firmware, stale
 layouts and size mismatches. No writable general-purpose USB disk.

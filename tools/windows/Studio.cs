@@ -11,14 +11,16 @@ using Forms=System.Windows.Forms;
 
 internal sealed partial class Desk
 {
+    internal ResourceDictionary DeviceTheme;
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.6.0";
+        Text="CPAK2040    /    Pack Manager    4.7.1 dev";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
         Padding=Forms.Padding.Empty;
         var view=new Studio(this);
+        DeviceTheme=view.Root.Resources;
         // Measure against the available client area, never the scaled content size.
         var viewport=new Grid();
         viewport.Children.Add(view.Root);
@@ -87,7 +89,7 @@ internal sealed partial class Desk
             },"Switch light or dark theme");
             save=Command(end,"Save","\uE74E",d.SavePending,"Review changes   Ctrl+S");
             Primary(save);
-            push=Command(end,"Push to device","\uE898",d.Maintenance,"Open maintenance to preview and confirm a push");
+            push=Command(end,"Push to device","\uE898",()=>d.OpenMaintenance(false,true),"Review a push before writing");
             var footer=Find<Grid>("Footer");
             revision=Label(footer,"","Muted",12);
             summary=Label(footer,"","Muted",12);
@@ -152,7 +154,6 @@ internal sealed partial class Desk
             var menu=new ContextMenu {Tag=mode,PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
             if(mode=="Unified USB") {
                 AddMenuItem(menu,"Manage device...",d.Maintenance);
-                AddMenuItem(menu,"Restore one MPK...",d.historyButton.Enabled?(Action)d.RestoreOnePack:null);
             } else {
                 AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
                 AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
@@ -223,7 +224,7 @@ internal sealed partial class Desk
         void DeviceState()
         {
             if(deviceMenu!=null && deviceMenu.IsOpen && !Equals(deviceMenu.Tag,mode)) deviceMenu.IsOpen=false;
-            deviceLabel.Text="Device   "+mode+"  \u2304";
+            deviceLabel.Text="Device   "+(mode=="Offline"?"Offline":mode=="Multiple"?"Multiple":"Connected")+"  \u2304";
             Tone(deviceLabel,mode=="Offline"?"Muted":mode=="Multiple"?"Warn":"Good");
             push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && d.PendingCount==0;
         }
@@ -313,7 +314,7 @@ internal sealed partial class Desk
         void Refresh()
         {
             var project=d.Backup==null?null:d.Backup.Project;
-            revision.Text=project==null?"CPAK2040    /    4.5":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
+            revision.Text=project==null?"CPAK2040    /    4.7":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
             summary.MaxWidth=360;
             summary.Text=d.Backup==null?"No project open":!d.Backup.Trusted?"Recovery only    "+d.Backup.Error:
                 "45 packs     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";

@@ -94,41 +94,44 @@ internal static class Unified
 
 internal sealed partial class Desk
 {
-    internal static void CheckSingleTarget(CardSnapshot card,Collection45 project,int index)
+    internal void ReplacePack()
     {
-        PakFiles.Require(card.Unified && !card.PendingBatch && index>=0 && index<PakFiles.Count &&
-            !project.Files[index].Locked && card.Differences(project).SequenceEqual(new[]{project.Files[index].Name}),
-            "Restore requires exactly one changed, unlocked pack on the same unified Pico.");
-    }
-
-    internal void RestoreOnePack()
-    {
-        PakFiles.Require(Backup!=null && Backup.Trusted && Backup.Project!=null && PendingCount==0,
-            "Open a paired project and save or discard pending edits first.");
         Writable(LeftPane);
         var target=LeftPane.File;
-        int index=Backup.Files.IndexOf(target);
-        using(var picker=new OpenFileDialog {Filter="Controller Pak (*.mpk)|*.mpk",Title="Restore "+target.Name}) {
+        using(var picker=new OpenFileDialog {Filter="Controller Pak (*.mpk)|*.mpk",Title="Replace "+target.Name}) {
             if(picker.ShowDialog(this)!=DialogResult.OK) return;
             PakFiles.Require(String.Equals(Path.GetExtension(picker.FileName),".mpk",StringComparison.OrdinalIgnoreCase),
                 "Choose an MPK file.");
-            var bytes=OfflinePack.Load(picker.FileName);
-            PakFiles.Require(bytes.Length==PakFiles.Size && !bytes.SequenceEqual(target.Current),
-                "Choose a different 32 KiB image.");
-            var pairing=Pairing.Load(Backup.Project);
-            var card=CardSnapshot.Capture();
-            PakFiles.Require(card.Unified && !card.PendingBatch && pairing!=null && pairing.Board==card.Board &&
-                pairing.Verified==System.Text.Encoding.ASCII.GetString(Backup.Project.Head) &&
-                card.Differences(Backup).Length==0,"Verify a matching paired project before restoring one MPK.");
-            if(!Confirm("Replace "+target.Name+" in the local project with "+picker.FileName+
-                "?\r\n\r\n"+Project.Diff(target.Current,bytes)+
-                "\r\nCurrent SHA-256   "+PakFiles.Hash(target.Current)+"\r\nNew SHA-256   "+PakFiles.Hash(bytes)+
-                "\r\n\r\nSave this revision to continue. Physical writing requires a separate confirmation.")) return;
-            target.VerifiedRestore=bytes;
-            Stage(target,bytes);
-            SavePending();
-            if(PendingCount!=0 || !target.Current.SequenceEqual(bytes)) return;
-            using(var window=new MaintenanceWindow(this,Backup,false,index)) window.ShowDialog(this);
+            StageReplacement(OfflinePack.Load(picker.FileName),picker.FileName,Confirm);
         }
+    }
+
+    internal void StageReplacement(byte[] image,string path,Func<string,bool> confirm)
+    {
+        Writable(LeftPane);
+        PakFiles.Require(Backup.Project!=null && image.Length==PakFiles.Size,"Choose a 32 KiB image for a working project.");
+        var target=LeftPane.File;
+        var bytes=(byte[])image.Clone();
+        PakFiles.Require(!bytes.SequenceEqual(target.Current),"This pack already matches the selected image.");
+        if(!confirm("Replace "+target.Name+" locally with "+path+"?\r\n\r\n"+
+            Project.Diff(target.Current,bytes)+"\r\n\r\nSave to keep this change. The Pico stays unchanged.")) return;
+        target.VerifiedRestore=bytes;
+        Stage(target,bytes);
+    }
+
+    internal void StageClone(Collection45 source)
+    {
+        PakFiles.Require(Backup.Trusted && Backup.Project!=null && source.Trusted && source.Project!=null &&
+            Backup.Project.Id!=source.Project.Id && PendingCount==0,"Open a fresh destination project first.");
+        var edits=new System.Collections.Generic.Dictionary<PackFile,byte[]>();
+        for(int i=0;i<PakFiles.Count;i++) {
+            var target=Backup.Files[i];
+            var bytes=source.Files[i].Original;
+            if(target.Current.SequenceEqual(bytes)) continue;
+            PakFiles.Require(!target.Locked,"Destination pack is locked.");
+            edits.Add(target,(byte[])bytes.Clone());
+        }
+        foreach(var edit in edits) edit.Key.VerifiedRestore=edit.Value;
+        Apply(edits);
     }
 }

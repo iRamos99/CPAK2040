@@ -21,7 +21,7 @@ Use these local files under `artifacts` or build them as described below.
 | --- | --- |
 | `CPAK2040-v02-PROVISION-45.uf2` | Once, to initialize layout metadata |
 | `CPAK2040-v02-45-phase4.6-dev.uf2` | Standalone runtime with unified USB |
-| `CPAK2040-Pack-Manager-v02-45-phase4.6.0.exe` | Windows project manager |
+| `CPAK2040-Pack-Manager-v02-45-phase4.7.1-dev.exe` | Windows project manager, development build |
 
 The provisioning utility leaves the pack contents alone. The runtime firmware
 does not format packs on startup. Pack Manager creates their filesystems.
@@ -46,16 +46,16 @@ does not format packs on startup. Pack Manager creates their filesystems.
 2. Expect **CPAK46USB** with 45 read-only MPKs, DEVICE.BIN and FLASH.BIN.
    Explorer can copy files off the Pico. Use Pack Manager for writes. Cancel any Windows
    format or repair prompt. Never copy a raw capture onto RPI-RP2.
-3. Close other manager versions. Launch 4.6.0 and choose **Device → Manage device**
-   then **Capture / compare**. Confirm the board ID, F01P01, layout 1 and
+3. Close other manager versions. Launch 4.7 and choose **Device → Manage device**.
+   Wait for automatic capture. Confirm the board ID, F01P01, layout 1 and
    45 standard packs. The capture format should read **4.6 unified**.
    Keep the verified pre-write recovery folder private and intact.
-4. Enter a recognizable device alias. Choose **Backup as project**, select a
-   local parent directory, name the project and confirm pairing. The new
+4. Choose **Backup as project**, select a local parent directory, name the
+   project, enter a recognizable device alias and confirm pairing. The new
    project opens automatically. Its initial revision matches this exact Pico.
 
 **Why start with Backup as project?** New project already creates 45 formatted,
-empty packs offline. A new or cloned project with different contents has no
+empty packs offline. A new or ordinary offline clone with different contents has no
 verified common revision with this device. Pairing alone cannot authorize
 overwriting those differences. To bring in existing saves, import notes
 into the project created from the device.
@@ -79,8 +79,8 @@ into the project created from the device.
    push**. If all 45 packs were erased and formatted, expect 45 replacements,
    1,440 KiB and selection F01P01 retained. Stop on conflicts, unknown baseline,
    unexpected targets or a different board ID.
-2. The toolbar's **Push to device** opens the management window. Choose
-   **Push** there when ready to write.
+2. Choose **Push** in Manage device or use the toolbar's **Push to device**
+   shortcut to start preparation directly.
    Check the fresh recovery path, device, revision and target list before
    confirming **Write to this Pico**. The disk goes offline during the batch.
    Keep USB connected through the automatic restart and verification of
@@ -91,14 +91,18 @@ into the project created from the device.
    **Show details** displays the Windows diagnostic. Wait for safe removal
    confirmation before unplugging a mounted device.
 4. Reconnect normally. Confirm F01P01, enter USB with one hold and choose
-   **Device → Manage device → Verify project**. Expect **45 equal,
-   0 different**. Preview push should report no writes needed. Eject when done.
+   **Device → Manage device**. Expect **45 match, 0 different** after
+   automatic verification. Push should be disabled. Eject when done.
 5. If the batch fails or power is lost, preserve the original recovery copy
    and saved revision. Follow [interrupted batch recovery](phase-4-4B.md).
    Do not re-provision or downgrade. Physical full-card initialization and
    interrupted-write recovery still need bench validation.
 
 ## Building from source
+
+For the earlier 4.6.0 manager use **Capture / compare** on opening, set
+the alias before **Backup as project**, then use **Verify project** after
+reconnecting. Its toolbar opens Manage device without starting push preparation.
 
 Use the [Windows development environment](../development.md#build-and-test).
 Build the [provisioning target](phase-3.md) and [4.6 runtime](phase-4-6.md#build-and-regression-commands)
