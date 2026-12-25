@@ -11,20 +11,20 @@ using Forms=System.Windows.Forms;
 internal abstract class PlanningPreview : Forms.Form
 {
     internal readonly DockPanel Root;
-    protected PlanningPreview(Desk desk,string title,string subject,string hint,int height)
+    protected readonly StackPanel Actions=DialogUI.Bar();
+    protected PlanningPreview(Desk desk,string title,string subject,string hint,int height,bool editable)
     {
         Text="CPAK2040   /   "+title;
         MinimumSize=new System.Drawing.Size(760,Math.Min(height,445));
         Root=DialogUI.Host(desk,this,920,height);
         var header=new DockPanel();
-        DialogUI.AddTo(header,DialogUI.Txt("PREVIEW ONLY","Warn",12,true),Edge.Right);
+        DialogUI.AddTo(header,DialogUI.Txt(editable?"OFFLINE PROJECT":"PREVIEW ONLY",editable?"Blue":"Warn",12,true),Edge.Right);
         DialogUI.AddTo(header,DialogUI.Txt(title+"     /     ","Ink",17,true),Edge.Left);
         header.Children.Add(DialogUI.Txt(subject,"Blue",16,true));
         DialogUI.AddTo(Root,DialogUI.Box(header,false));
         var footer=new DockPanel();
-        var bar=DialogUI.Bar();
-        DialogUI.Command(bar,"Close",Close);
-        DialogUI.AddTo(footer,bar,Edge.Right);
+        DialogUI.Command(Actions,"Close",Close);
+        DialogUI.AddTo(footer,Actions,Edge.Right);
         footer.Children.Add(DialogUI.Txt(hint,"Muted",13));
         DialogUI.AddTo(Root,DialogUI.Box(footer,false),Edge.Bottom);
         Root.PreviewKeyDown+=(s,e)=>{ if(e.Key==Key.Escape) { e.Handled=true; Close(); } };
@@ -45,14 +45,22 @@ internal sealed class ConsolidationPreview : PlanningPreview
     readonly ScrollViewer scroll=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     readonly TextBlock count=DialogUI.Txt("","Blue",13,true);
     readonly TextBox rules;
+    readonly Button stage;
+    string reviewed;
     internal readonly TextBox Pages,Slots;
     internal int Placed {get; private set;}
 
     internal ConsolidationPreview(Desk desk,Collection45 backup,PackFile source)
-        :base(desk,"Consolidate notes",source.Name,"Suggestions only. No notes are moved or saved.",555)
+        :base(desk,"Consolidate notes",source.Name,"Only placed notes move. Save separately after reviewing the staged changes.",555,backup.Project!=null)
     {
         this.backup=backup;
         this.source=source;
+        stage=DialogUI.Command(Actions,"Stage moves",()=>{
+            try {
+                desk.StageMoves(source,Int32.Parse(Pages.Text),Int32.Parse(Slots.Text),rules.Text,reviewed);
+                Close();
+            } catch(InvalidDataException ex) { count.Text=ex.Message; stage.IsEnabled=false; }
+        },"",false,"Primary");
         var options=new StackPanel();
         var line=new DockPanel();
         var commands=DialogUI.Bar();
@@ -90,7 +98,7 @@ internal sealed class ConsolidationPreview : PlanningPreview
         input.SetResourceReference(Control.ForegroundProperty,"Ink");
         input.SetResourceReference(Control.BorderBrushProperty,"Line");
         input.SetResourceReference(TextBox.CaretBrushProperty,"Ink");
-        input.TextChanged+=delegate { results.Children.Clear(); count.Text="Preview to update"; };
+        input.TextChanged+=delegate { results.Children.Clear(); count.Text="Preview to update"; stage.IsEnabled=false; };
         return input;
     }
     TextBox Reserve(StackPanel bar,string title,int max)
@@ -130,6 +138,7 @@ internal sealed class ConsolidationPreview : PlanningPreview
         results.Children.Clear();
         scroll.ScrollToTop();
         Placed=0;
+        stage.IsEnabled=false;
         count.Text="";
         try {
             int pages,slots;
@@ -138,12 +147,13 @@ internal sealed class ConsolidationPreview : PlanningPreview
             var excluded=new List<string>();
             int total=0;
             results.Children.Add(Row(new[]{"Slot","Note","Game / company","Pages","Destination"},true));
-            Desk.Consolidate(backup,source,pages,slots,rules.Text,(note,target,reason)=>{
+            reviewed=Desk.Consolidate(backup,source,pages,slots,rules.Text,(note,target,reason)=>{
                 total++;
                 if(target!=null) Placed++;
                 results.Children.Add(Row(new[]{note.Slot.ToString("00"),note.Title,note.Game,note.Pages.ToString(),
                     target??"Unplaced · "+reason},false,target==null));
             },excluded);
+            stage.IsEnabled=backup.Project!=null && Placed>0;
             count.Text=total==0?"Source pack is empty":Placed+" of "+total+" placed";
             var info=DialogUI.Txt("P09 and other folders are reserved."+
                 (excluded.Count==0?"":"    Excluded   "+String.Join(", ",excluded)),"Muted",13);
@@ -158,18 +168,31 @@ internal sealed class ConsolidationPreview : PlanningPreview
 
 internal sealed class LayoutPreview : PlanningPreview
 {
-    readonly PackFile[] folder;
-    readonly List<int> groups=Enumerable.Repeat(1,8).ToList();
+    readonly OfflineLayout layout;
+    readonly Button stage;
+    readonly bool editable;
+    readonly string folderName;
     readonly Grid diagram=DialogUI.Columns(1,1,1,1,1,1,1,1,1);
     readonly TextBlock detail=DialogUI.Txt("","Ink",15,true);
     readonly TextBlock message=DialogUI.Txt("","Warn",13);
     internal readonly Button Merge,Split;
     int selected;
     internal LayoutPreview(Desk desk,PackFile[] folder,int initial)
-        :base(desk,"Layout preview",folder[0].Name.Substring(0,3),"Capacity estimates only. Closing discards this preview. No layout is written.",415)
+        :base(desk,"Edit layout",folder[0].Name.Substring(0,3),"Offline only. Expanded projects cannot be pushed to the Pico.",470,
+            desk.Backup!=null && desk.Backup.Project!=null && desk.Backup.Trusted)
     {
-        this.folder=folder;
-        selected=Math.Min(initial,7);
+        folderName=folder[0].Name.Substring(0,3);
+        layout=new OfflineLayout(folder);
+        editable=desk.Backup!=null && desk.Backup.Project!=null && desk.Backup.Trusted;
+        selected=Math.Min(initial,layout.Count-1);
+        stage=DialogUI.Command(Actions,"Stage layout…",()=>{
+            try {
+                var changes=layout.Edits();
+                if(!Review(desk,changes)) return;
+                desk.StageLayout(layout);
+                Close();
+            } catch(InvalidDataException ex) { message.Text=ex.Message; }
+        },"",false,"Primary");
         var panel=new StackPanel();
         var head=new DockPanel();
         DialogUI.AddTo(head,DialogUI.Txt("P09  ·  Fixed compatibility pack","Violet",13),Edge.Right);
@@ -179,14 +202,12 @@ internal sealed class LayoutPreview : PlanningPreview
         panel.Children.Add(diagram);
         var bar=DialogUI.Bar();
         Merge=DialogUI.Command(bar,"Merge right",()=>{
-            groups[selected]+=groups[selected+1];
-            groups.RemoveAt(selected+1);
-            Draw();
+            try { layout.Merge(selected); Draw(); }
+            catch(InvalidDataException ex) { message.Text=ex.Message; }
         },"\uE72A",true,"Primary");
         Split=DialogUI.Command(bar,"Split last unit",()=>{
-            groups[selected]--;
-            groups.Insert(selected+1,1);
-            Draw();
+            try { layout.Split(selected); Draw(); }
+            catch(InvalidDataException ex) { message.Text=ex.Message; }
         },"\uE8A7");
         panel.Children.Add(bar);
         detail.Margin=new Thickness(3,16,0,6);
@@ -194,20 +215,52 @@ internal sealed class LayoutPreview : PlanningPreview
         panel.Children.Add(message);
         var body=new StackPanel();
         body.Children.Add(Card(panel));
-        var note=DialogUI.Txt("Expanded packs still need N64 testing. The 128 KiB estimate is experimental.","Muted",13);
+        var note=DialogUI.Txt("Split keeps whole notes on the left where possible. P09 stays fixed. Expanded packs still need N64 testing.","Muted",13);
         note.Margin=new Thickness(19,12,16,10);
         body.Children.Add(note);
         Root.Children.Add(new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         Draw();
     }
+    bool Review(Desk desk,Dictionary<PackFile,byte[]> changes)
+    {
+        using(var dialog=new Forms.Form {Text="Review offline layout",MinimumSize=new System.Drawing.Size(620,380)}) {
+            var root=DialogUI.Host(desk,dialog,850,490);
+            DialogUI.AddTo(root,DialogUI.Box(DialogUI.Txt("Review layout     /     "+folderName,"Ink",17,true),false));
+            var footer=new DockPanel();
+            var actions=DialogUI.Bar();
+            var cancel=DialogUI.Command(actions,"Cancel",()=>dialog.Close());
+            DialogUI.Command(actions,"Stage changes",()=>dialog.DialogResult=Forms.DialogResult.OK,"",true,"Primary");
+            DialogUI.AddTo(footer,actions,Edge.Right);
+            footer.Children.Add(DialogUI.Txt("One undoable edit. Save separately. The Pico stays unchanged.","Muted",13));
+            DialogUI.AddTo(root,DialogUI.Box(footer,false),Edge.Bottom);
+            var list=new StackPanel {Margin=new Thickness(16)};
+            list.Children.Add(DialogUI.Txt("Logical pack numbers can shift. Review every affected slot before staging.","Warn",14,true));
+            foreach(var item in changes.OrderBy(c=>c.Key.Name)) {
+                var row=DialogUI.Columns(16,42,42);
+                DialogUI.Cell(row,0,DialogUI.Txt(item.Key.Name,"Blue",13,true));
+                DialogUI.Cell(row,1,DialogUI.Txt("Before   "+Summary(item.Key.Current),"Muted",13));
+                DialogUI.Cell(row,2,DialogUI.Txt("After   "+Summary(item.Value),"Ink",13));
+                var box=DialogUI.Box(row);
+                box.Margin=new Thickness(0,8,0,0);
+                list.Children.Add(box);
+            }
+            root.Children.Add(new ScrollViewer {Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+            dialog.Shown+=delegate { cancel.Focus(); };
+            return dialog.ShowDialog(this)==Forms.DialogResult.OK;
+        }
+    }
+    static string Summary(byte[] bytes)
+    {
+        return (bytes.Length==0?"":bytes.Length/1024+" KiB · ")+Project.PackSummary(bytes);
+    }
     void Draw()
     {
         diagram.Children.Clear();
         int start=0;
-        for(int i=0;i<=groups.Count;i++) {
+        for(int i=0;i<=layout.Count;i++) {
             int index=i;
-            bool fixedPack=i==groups.Count;
-            int width=fixedPack?1:groups[i];
+            bool fixedPack=i==layout.Count;
+            int width=fixedPack?1:layout.Width(i);
             string name=fixedPack?"P09":"P0"+(i+1);
             var stack=new StackPanel();
             var caption=DialogUI.Txt(name,fixedPack?"Violet":i==selected?"Blue":"Ink",14,true);
@@ -230,19 +283,14 @@ internal sealed class LayoutPreview : PlanningPreview
             DialogUI.Cell(diagram,start,tile);
             start+=width;
         }
-        int first=groups.Take(selected).Sum(), units=groups[selected];
+        int first=layout.Start(selected), units=layout.Width(selected);
         detail.Text="P0"+(selected+1)+"    /    "+(units==1?"Unit "+(first+1):"Units "+(first+1)+"–"+(first+units))+
-            "    /    "+Desk.CheckGroup(folder,first,units);
+            "    /    "+layout.Describe(selected);
         Split.IsEnabled=units>1;
-        string reason="";
-        if(selected+1==groups.Count) reason="P09 cannot be merged.";
-        else if(units+groups[selected+1]>4) reason="A preview pack can contain up to four units.";
-        else {
-            try { Desk.CheckGroup(folder,first,units+groups[selected+1]); }
-            catch(InvalidDataException ex) { reason=ex.Message; }
-        }
+        string reason=layout.MergeStatus(selected);
         Merge.IsEnabled=reason=="";
-        message.Text=Merge.IsEnabled?"Merge with the next pack or select another pack.":"Merge unavailable. "+reason;
+        message.Text=Merge.IsEnabled?"Merge with the next pack or select another pack.":reason;
         message.SetResourceReference(TextBlock.ForegroundProperty,Merge.IsEnabled?"Muted":"Warn");
+        stage.IsEnabled=editable && layout.Changed;
     }
 }

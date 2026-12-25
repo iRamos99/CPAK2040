@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -14,7 +14,7 @@ internal sealed partial class Desk
     internal ResourceDictionary DeviceTheme;
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.7.1 dev";
+        Text="CPAK2040    /    Pack Manager    4.8.1 dev";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
@@ -153,7 +153,7 @@ internal sealed partial class Desk
             else if(legacy) backup=d.LegacyDevice;
             var menu=new ContextMenu {Tag=mode,PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
             if(mode=="Unified USB") {
-                AddMenuItem(menu,"Manage device...",d.Maintenance);
+                AddMenuItem(menu,"Manage device...",d.Backup!=null && d.Backup.Expanded?null:(Action)d.Maintenance);
             } else {
                 AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
                 AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
@@ -226,7 +226,8 @@ internal sealed partial class Desk
             if(deviceMenu!=null && deviceMenu.IsOpen && !Equals(deviceMenu.Tag,mode)) deviceMenu.IsOpen=false;
             deviceLabel.Text="Device   "+(mode=="Offline"?"Offline":mode=="Multiple"?"Multiple":"Connected")+"  \u2304";
             Tone(deviceLabel,mode=="Offline"?"Muted":mode=="Multiple"?"Warn":"Good");
-            push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && d.PendingCount==0;
+            push.ToolTip=d.Backup!=null && d.Backup.Expanded?"Expanded layouts are offline only":"Review a push before writing";
+            push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && !d.Backup.Expanded && d.PendingCount==0;
         }
         void Palette()
         {
@@ -314,10 +315,10 @@ internal sealed partial class Desk
         void Refresh()
         {
             var project=d.Backup==null?null:d.Backup.Project;
-            revision.Text=project==null?"CPAK2040    /    4.7":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
+            revision.Text=project==null?"CPAK2040    /    4.8.1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
             summary.MaxWidth=360;
             summary.Text=d.Backup==null?"No project open":!d.Backup.Trusted?"Recovery only    "+d.Backup.Error:
-                "45 packs     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";
+                (d.Backup.Expanded?"Offline only · "+d.Backup.Files.Count(f=>!f.Inactive)+" packs":"45 packs")+"     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";
             summary.ToolTip=summary.Text;
             int count=d.PendingCount;
             pending.Text=count==0?"No unsaved changes":count+" unsaved file"+(count==1?"":"s");

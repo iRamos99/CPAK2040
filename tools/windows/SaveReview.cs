@@ -7,6 +7,74 @@ using System.Windows.Input;
 using Forms=System.Windows.Forms;
 using Edge=System.Windows.Controls.Dock;
 
+internal sealed class SaveConfirmation : Forms.Form
+{
+    internal readonly DockPanel Root;
+    internal readonly StackPanel Folders=new StackPanel();
+
+    internal SaveConfirmation(Desk desk,int count,Project project,string dirs)
+    {
+        Text="CPAK2040   /   Save complete";
+        var paths=dirs.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        MinimumSize=new System.Drawing.Size(460,270);
+        Root=DialogUI.Host(desk,this,540,196+Math.Min(paths.Length,4)*54);
+        var header=new StackPanel();
+        header.Children.Add(DialogUI.Txt("Saved and verified","Good",18,true));
+        var summary=DialogUI.Txt(count+(count==1?" file":" files")+" saved locally. No changes to the Pico.","Ink");
+        summary.Margin=new Thickness(0,4,0,0);
+        header.Children.Add(summary);
+        if(project!=null) {
+            var revision=DialogUI.Txt("Revision "+System.Text.Encoding.ASCII.GetString(project.Head,0,8)+"    /    "+project.Name,"Muted",13);
+            revision.TextWrapping=TextWrapping.NoWrap;
+            revision.TextTrimming=TextTrimming.CharacterEllipsis;
+            revision.ToolTip=project.Name;
+            header.Children.Add(revision);
+        }
+        DialogUI.AddTo(Root,DialogUI.Box(header,false));
+        var footer=DialogUI.Bar();
+        footer.HorizontalAlignment=HorizontalAlignment.Right;
+        var done=DialogUI.Command(footer,"Done",()=>DialogResult=Forms.DialogResult.OK,"",true,"Primary");
+        done.IsDefault=true;
+        done.IsCancel=true;
+        Shown+=delegate {done.Focus();};
+        DialogUI.AddTo(Root,DialogUI.Box(footer,false),Edge.Bottom);
+        var title=DialogUI.Txt("RECOVERY COPIES","Muted",12,true);
+        title.Margin=new Thickness(16,10,16,4);
+        DialogUI.AddTo(Root,title);
+        foreach(string folder in paths) {
+            string path=folder;
+            string source=Directory.GetParent(path).Parent.FullName;
+            string label=source;
+            if(project!=null) {
+                if(String.Equals(source,project.Folder,StringComparison.OrdinalIgnoreCase)) label="Project files";
+                if(String.Equals(source,Path.GetDirectoryName(project.HeadPath),StringComparison.OrdinalIgnoreCase)) label="Project metadata";
+            }
+            var row=new DockPanel {Margin=new Thickness(16,3,16,3),ToolTip=path};
+            var actions=DialogUI.Bar();
+            var name=DialogUI.Txt(label);
+            name.TextWrapping=TextWrapping.NoWrap;
+            name.TextTrimming=TextTrimming.CharacterEllipsis;
+            var details=new StackPanel {VerticalAlignment=VerticalAlignment.Center};
+            details.Children.Add(name);
+            var error=DialogUI.Txt("Could not open this folder.","Warn",12);
+            error.Visibility=Visibility.Collapsed;
+            details.Children.Add(error);
+            DialogUI.Command(actions,"Open folder",()=>{
+                try {
+                    if(!Directory.Exists(path)) throw new DirectoryNotFoundException();
+                    System.Diagnostics.Process.Start("explorer.exe","\""+path+"\"");
+                    error.Visibility=Visibility.Collapsed;
+                } catch(Exception) { error.Visibility=Visibility.Visible; }
+            },"\uE8DA");
+            DialogUI.AddTo(row,actions,Edge.Right);
+            row.Children.Add(details);
+            Folders.Children.Add(row);
+        }
+        Root.Children.Add(new ScrollViewer {Content=Folders,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+    }
+}
+
 internal sealed class SaveReview : Forms.Form
 {
     internal readonly DockPanel Root;

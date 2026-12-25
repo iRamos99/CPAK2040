@@ -7,7 +7,7 @@ $suffix = ''
 if ($V02) {
     $defines = @('/define:CPAK_V02')
     $suffix = '-v02-45'
-    $offline = @('tools\windows\OfflinePack.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs',
+    $offline = @('tools\windows\OfflinePack.cs','tools\windows\Workspace.cs','tools\windows\Desk.cs','tools\windows\Actions.cs','tools\windows\Transfers.cs','tools\windows\SaveSession.cs','tools\windows\Planning.cs','tools\windows\OfflineLayout.cs',
         'tools\windows\LocalPicker.cs','tools\windows\Journal.cs','tools\windows\Maintenance.cs','tools\windows\Unified.cs','tools\windows\PushPreview.cs','tools\windows\BatchSender.cs','tools\windows\MaintenanceWindow.cs','tools\windows\Session.cs','tools\windows\Project.cs','tools\windows\History.cs')
 }
 if ($Studio) {
@@ -24,7 +24,7 @@ try {
     & ".\.build\PakFilesTests$suffix.exe"
     if ($LASTEXITCODE) { throw 'Pack file tests failed' }
     if ($V02) {
-        & $compiler @defines /nologo /warnaserror /optimize /out:.build\OfflineTests.exe tools\windows\PakFiles.cs /main:OfflineTests tests\OfflineTests.cs tests\ProjectTests.cs tests\MaintenanceTests.cs tools\windows\PakManager.cs @offline
+        & $compiler @defines /nologo /warnaserror /optimize /out:.build\OfflineTests.exe tools\windows\PakFiles.cs /main:OfflineTests tests\OfflineTests.cs tests\ProjectTests.cs tests\MaintenanceTests.cs tests\Layout48Tests.cs tools\windows\PakManager.cs @offline
         if ($LASTEXITCODE) { throw 'Offline compilation failed' }
         & .\.build\OfflineTests.exe
         if ($LASTEXITCODE) { throw 'Offline tests failed' }
@@ -33,7 +33,7 @@ try {
             if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
             & .\.build\StudioTests.exe
             if ($LASTEXITCODE) { throw 'Workspace tests failed' }
-            $suffix += '-phase4.7.1-dev'
+            $suffix += '-phase4.8.1-dev'
         }
         elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }

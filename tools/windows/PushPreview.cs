@@ -18,6 +18,7 @@ internal sealed class PushPreview
     internal PushPreview(CardSnapshot card,Collection45 project,string folder)
     {
         PakFiles.Require(project.Trusted && project.Project!=null,"Open a verified project first.");
+        project.RequireStandard();
         var pairing=Pairing.Load(project.Project);
         PakFiles.Require(pairing!=null && pairing.Board==card.Board,"Pair this project with the connected Pico first.");
         var changes=card.Changes(project,pairing);

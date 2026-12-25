@@ -102,17 +102,18 @@ internal sealed partial class Desk
             if(picker.ShowDialog(this)!=DialogResult.OK) return;
             PakFiles.Require(String.Equals(Path.GetExtension(picker.FileName),".mpk",StringComparison.OrdinalIgnoreCase),
                 "Choose an MPK file.");
-            StageReplacement(OfflinePack.Load(picker.FileName),picker.FileName,Confirm);
+            StageReplacement(OfflinePack.Load(picker.FileName,98304),picker.FileName,Confirm);
         }
     }
 
     internal void StageReplacement(byte[] image,string path,Func<string,bool> confirm)
     {
         Writable(LeftPane);
-        PakFiles.Require(Backup.Project!=null && image.Length==PakFiles.Size,"Choose a 32 KiB image for a working project.");
+        PakFiles.Require(Backup.Project!=null && image.Length==LeftPane.File.Current.Length,"Choose an image matching the selected pack size.");
         var target=LeftPane.File;
         var bytes=(byte[])image.Clone();
         PakFiles.Require(!bytes.SequenceEqual(target.Current),"This pack already matches the selected image.");
+        if(bytes.Length>PakFiles.Size) new OfflinePack(target.Name,bytes);
         if(!confirm("Replace "+target.Name+" locally with "+path+"?\r\n\r\n"+
             Project.Diff(target.Current,bytes)+"\r\n\r\nSave to keep this change. The Pico stays unchanged.")) return;
         target.VerifiedRestore=bytes;
@@ -121,6 +122,8 @@ internal sealed partial class Desk
 
     internal void StageClone(Collection45 source)
     {
+        source.RequireStandard();
+        Backup.RequireStandard();
         PakFiles.Require(Backup.Trusted && Backup.Project!=null && source.Trusted && source.Project!=null &&
             Backup.Project.Id!=source.Project.Id && PendingCount==0,"Open a fresh destination project first.");
         var edits=new System.Collections.Generic.Dictionary<PackFile,byte[]>();

@@ -27,13 +27,13 @@ internal sealed class PackTile : Button
             g.DrawRectangle(pen,1,1,Width-3,Height-3);
         TextRenderer.DrawText(g,File.Name.Substring(3)+(File.Locked?" L":"")+(File.Changed?"*":""),Font,
             new Rectangle(1,2,Width-2,Height/2-1),Color.FromArgb(24,53,68),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-        string label=p==null ? (status=="Erased"?"Blank":"Check") : p.Notes.Count==16 ? "16/16" : p.Used+"/123";
+        string label=p==null ? (status=="Erased"?"Blank":"Check") : p.Notes.Count==16 ? "16/16" : p.Used+"/"+p.Capacity;
         TextRenderer.DrawText(g,label,Font,new Rectangle(0,Height/2-3,Width,Height/2-5),Color.DimGray,
             TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
         g.FillRectangle(Brushes.Gainsboro,6,Height-9,w,4);
         if(p==null) g.FillRectangle(status=="Erased"?Brushes.Gray:Brushes.DarkOrange,6,Height-9,w,4);
-        else g.FillRectangle(p.Notes.Count==16 || p.Used==123 ? Brushes.Firebrick : p.Used>=100 ? Brushes.Goldenrod : Brushes.SeaGreen,
-            6,Height-9,p.Notes.Count==16 ? w : (p.Used==0?0:Math.Max(2,w*p.Used/123)),4);
+        else g.FillRectangle(p.Notes.Count==16 || p.Used==p.Capacity ? Brushes.Firebrick : p.Used>=100 ? Brushes.Goldenrod : Brushes.SeaGreen,
+            6,Height-9,p.Notes.Count==16 ? w : (p.Used==0?0:Math.Max(2,w*p.Used/p.Capacity)),4);
         if(Focused) ControlPaint.DrawFocusRectangle(g,ClientRectangle);
     }
 }
@@ -68,7 +68,7 @@ internal sealed class Side
         if(File==null) { Info.Text="Select a pack above."; return; }
         OfflinePack p;
         string state=File.Describe(Index,out p);
-        Info.Text=(File.Locked?"Locked   ":"")+File.Name+(File.Count==4?"   Controller "+(Index+1):"")+"   "+state+(p==null?"":"   "+(123-p.Used)+" pages free   "+p.Notes.Count+"/16 notes");
+        Info.Text=(File.Locked?"Locked   ":"")+File.Name+(File.Count==4?"   Controller "+(Index+1):"")+"   "+state+(p==null?"":"   "+(p.Capacity-p.Used)+" pages free   "+p.Notes.Count+"/16 notes");
         if(!same && p!=null) foreach(var n in p.Notes)
             Notes.Items.Add(new ListViewItem(new[]{n.Slot.ToString("00"),n.Title,n.Game,n.Pages.ToString()}) {Tag=n});
     }
@@ -186,6 +186,7 @@ internal sealed partial class Desk : Form
     void OpenMaintenance(bool projectTools,bool startPush=false)
     {
         if(!ResolvePending()) return;
+        if(Backup!=null && Backup.Expanded) Backup.RequireStandard();
         using(var window=new MaintenanceWindow(this,Backup,projectTools,startPush)) {
             window.ShowDialog(this);
             if(window.CreatedFolder!=null) {
@@ -230,9 +231,11 @@ internal sealed partial class Desk : Form
     }
     void RefreshAll()
     {
+        if(Backup!=null && LeftPane.File!=null && LeftPane.File.Inactive)
+            LeftPane.File=Backup.Files[Backup.Files.IndexOf(LeftPane.File)/9*9];
         if(Backup!=null) for(int k=0;k<45;k++) {
             var t=tiles[k];
-            t.File=Backup.Files[k]; t.Enabled=true;
+            t.File=Backup.Files[k]; t.Enabled=!t.File.Inactive;
             t.Chosen=t.File==LeftPane.File;
             t.Invalidate();
         }

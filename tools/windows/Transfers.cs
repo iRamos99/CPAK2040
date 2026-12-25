@@ -88,7 +88,7 @@ internal sealed partial class Desk
         Writable(side);
         using(var open=new OpenFileDialog {Filter="CPAK note|*.cpnote",Multiselect=true})
             if(open.ShowDialog()==DialogResult.OK)
-                TransferNotes(null,side,open.FileNames.Select(path=>PakNote.DecodeFile(OfflinePack.Load(path))).ToArray(),false);
+                TransferNotes(null,side,open.FileNames.Select(path=>PakNote.DecodeFile(OfflinePack.Load(path,131072))).ToArray(),false);
     }
     void ToggleLock(Side side)
     {

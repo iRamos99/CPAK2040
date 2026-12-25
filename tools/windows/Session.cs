@@ -131,10 +131,11 @@ internal sealed partial class Desk
     static string Summary(PackFile file)
     {
         if(file.Original==null) return "New MPK";
+        if(file.Original.Length!=file.Current.Length) return Project.Diff(file.Original,file.Current);
         var changes=new List<string>();
         if(file.LockChanged) changes.Add(file.Locked?"Lock":"Unlock");
         for(int i=0;i<file.Count;i++) {
-            var before=file.Original.Skip(i*32768).Take(32768).ToArray();
+            var before=file.Count==1?file.Original:file.Original.Skip(i*32768).Take(32768).ToArray();
             var after=file.Slice(i);
             if(before.SequenceEqual(after)) continue;
             string prefix=file.Count==1?"":"Controller "+(i+1)+"   ";

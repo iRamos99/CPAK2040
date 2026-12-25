@@ -34,7 +34,10 @@ internal static class SaveSession
             PakFiles.Require(live.Trusted && (backup.Project==null ? live.Project==null :
                 live.Project!=null && live.Project.Id==backup.Project.Id &&
                 live.Project.Head.SequenceEqual(backup.Project.Head)),"Backup changed. Reopen it before saving.");
-            changes.Add(new Change { PathName=backup.LayoutPath, Before=backup.Layout });
+            var layout=backup.LayoutBytes();
+            bool resizing=!layout.SequenceEqual(backup.Layout);
+            if(resizing) PakFiles.Require(backup.Project!=null,"Layouts require a working project.");
+            changes.Add(new Change { PathName=backup.LayoutPath, Before=backup.Layout, After=resizing?layout:null });
         }
         foreach(var f in files)
         {
@@ -43,7 +46,9 @@ internal static class SaveSession
             if(f.ContentChanged)
             {
                 bool restoring=left && backup.Project!=null && ReferenceEquals(f.Current,f.VerifiedRestore);
-                PakFiles.Require((restoring || (f.Problem==null && f.Count>0)) && (!f.Locked || restoring) && (f.Original==null || f.Current.Length==f.Original.Length),
+                bool logical=left && backup.Project!=null && f.ProjectSlot;
+                PakFiles.Require((restoring || (f.Problem==null && (f.Count>0 || (logical && f.Inactive)))) &&
+                    (!f.Locked || restoring) && (logical || f.Original==null || f.Current.Length==f.Original.Length),
                     "Unsupported or locked file "+f.Name);
                 string parent=Path.GetDirectoryName(f.PathName);
                 if(!left) PakFiles.Require(!Desk.Managed(parent),"Managed folder is read-only on the right.");
@@ -129,7 +134,7 @@ internal static class SaveSession
                 try { File.Delete(c.Temp); } catch(IOException) {} catch(UnauthorizedAccessException) {}
         }
         foreach(var f in dirty) { f.Original=f.Current; f.SavedLock=f.Locked; }
-        if(managed) backup.Manifest=manifest;
+        if(managed) { backup.Manifest=manifest; backup.Layout=backup.LayoutBytes(); }
         if(pointer!=null) backup.Project.Head=pointer;
         return String.Join("\r\n",locations);
     }
@@ -159,9 +164,19 @@ internal sealed partial class Desk
     {
         string message;
         if(!AllFiles().Any(f=>f.Changed) || !Review(out message)) return;
+#if CPAK_STUDIO
+        int count=PendingCount;
+        var project=Backup!=null && Backup.Files.Any(f=>f.Changed)?Backup.Project:null;
+#endif
         string dirs;
         try { UseWaitCursor=true; dirs=CommitAll(message); }
         finally { UseWaitCursor=false; }
+#if CPAK_STUDIO
+        if(DeviceTheme!=null) {
+            using(var dialog=new SaveConfirmation(this,count,project,dirs)) dialog.ShowDialog(this);
+            return;
+        }
+#endif
         MessageBox.Show(this,"Saved and verified. Recovery copies are in\r\n"+dirs,Text);
     }
     internal int PendingCount { get { return AllFiles().Count(f=>f.Changed); } }

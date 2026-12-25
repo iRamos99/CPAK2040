@@ -76,15 +76,23 @@ internal sealed class Project
         string staging=Path.Combine(parent,".cpak-new-"+Key());
         var project=new Project(staging,Key(),name);
         // Save the work tree and the initial snapshot independently.
-        string working=PakFiles.Save(parent,".cpak-initial",0,45,
-            i=>source==null ? PackFile.Format() : source.Files[i].Original);
-        Directory.Move(working,staging);
-        var backup=new Collection45(staging);
-        PakFiles.Require(backup.Trusted,"Initial project verification failed.");
+        Collection45 backup=source;
+        if(source!=null && source.Expanded) {
+            Directory.CreateDirectory(staging);
+            foreach(var file in source.Files) OfflinePack.Save(Path.Combine(staging,Path.GetFileName(file.PathName)),file.Original);
+            OfflinePack.Save(Path.Combine(staging,"LAYOUT.txt"),source.LayoutBytes());
+            OfflinePack.Save(Path.Combine(staging,"SHA256SUMS.txt"),source.HashList());
+        } else {
+            string working=PakFiles.Save(parent,".cpak-initial",0,45,
+                i=>source==null ? PackFile.Format() : source.Files[i].Original);
+            Directory.Move(working,staging);
+            backup=new Collection45(staging);
+            PakFiles.Require(backup.Trusted,"Initial project verification failed.");
+            if(source!=null)
+                for(int i=0;i<45;i++) backup.Files[i].Locked=source.Files[i].Locked;
+        }
         Directory.CreateDirectory(project.History);
         OfflinePack.Save(Path.Combine(staging,"PROJECT.txt"),Utf8.GetBytes("CPAKPROJECT 1\n"+project.Id+"\n"+project.Name));
-        if(source!=null)
-            for(int i=0;i<45;i++) backup.Files[i].Locked=source.Files[i].Locked;
         OfflinePack.Save(project.HeadPath,project.Prepare(backup,source==null?"New project":"Copied collection"));
         var verified=new Collection45(staging);
         PakFiles.Require(verified.Trusted && verified.Project!=null,"Could not verify new project.");
@@ -101,11 +109,12 @@ internal sealed class Project
         foreach(var file in backup.Files)
             OfflinePack.Save(Path.Combine(dir,Path.GetFileName(file.PathName)),file.Current);
         var manifest=backup.HashList();
-        OfflinePack.Save(Path.Combine(dir,"LAYOUT.txt"),backup.Layout);
+        var layout=backup.LayoutBytes();
+        OfflinePack.Save(Path.Combine(dir,"LAYOUT.txt"),layout);
         OfflinePack.Save(Path.Combine(dir,"SHA256SUMS.txt"),manifest);
         string parent=Head==null?"":Utf8.GetString(Head);
         string text=String.Join("\n",new[]{"CPAKREV 1",Id,id,parent,DateTime.UtcNow.ToString("O"),
-            Clean(message),PakFiles.Hash(backup.Layout),PakFiles.Hash(manifest),
+            Clean(message),PakFiles.Hash(layout),PakFiles.Hash(manifest),
             String.Concat(backup.Files.Select(f=>f.Locked?"1":"0"))});
         byte[] record=Utf8.GetBytes(text);
         OfflinePack.Save(Path.Combine(dir,"revision.txt"),record);
@@ -146,6 +155,8 @@ internal sealed class Project
 
     internal static string Diff(byte[] before,byte[] after)
     {
+        if(before.Length!=after.Length)
+            return (before.Length/1024)+" KiB -> "+(after.Length/1024)+" KiB    "+PackSummary(after);
         var previous=Readable(before);
         var next=Readable(after);
         if(previous==null || next==null)
@@ -172,6 +183,7 @@ internal sealed class Project
 
     static string Describe(OfflinePack pack,byte[] image)
     {
+        if(image.Length==0) return "Unused slot";
         if(pack==null) return image.All(b=>b==255)?"Blank":"Check (unreadable pack)";
         int count=pack.Notes.Count;
         return count==0 ? "Formatted, empty" : "Formatted, "+count+(count==1?" note (":" notes (")+

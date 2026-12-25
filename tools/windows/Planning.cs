@@ -15,7 +15,7 @@ internal sealed partial class Desk
         var eligible=new List<OfflinePack>();
         var excluded=exclusions ?? new List<string>();
         foreach(var f in backup.Files.Where(f=>f.Name.Substring(0,3)==source.Name.Substring(0,3) &&
-            f!=source && !f.Name.EndsWith("P09")))
+            f!=source && !f.Inactive && !f.Name.EndsWith("P09")))
         {
             OfflinePack p;
             string status=f.Describe(0,out p);

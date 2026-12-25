@@ -85,7 +85,11 @@ internal sealed partial class Desk
                 File.WriteAllBytes(Path.Combine(folder,file+".mpk"),file.StartsWith("F01P01")?data:PackFile.Format());
             File.WriteAllBytes(Path.Combine(folder,"Bundle.mpk"),Enumerable.Repeat(data,4).SelectMany(b=>b).ToArray());
             using(var desk=new Desk()) {
-                var ui=desk.StartStudio();
+                // CheckHost covers the real ElementHost. Keep the bitmap root detached so
+                // queued native resizes cannot reset its requested dimensions to zero.
+                GC.KeepAlive(desk.browser.Handle);
+                var ui=new Studio(desk);
+                desk.DeviceTheme=ui.Root.Resources;
                 foreach(string mode in new[]{"Offline","Backup","Restore","Maintenance","Multiple"}) {
                     ui.mode=mode;
                     ui.DeviceState();
@@ -139,6 +143,16 @@ internal sealed partial class Desk
                 Check(ui.lists[0].Items.Count==3 && ui.files.Items.Count==7 && desk.RightPane.File.Name=="TESTCREATE01","Open");
                 ui.mode="Unified USB";
                 Check(ui.replace.IsEnabled,"Local replacement enabled");
+                var layout48=new OfflineLayout(desk.Backup.Files.Take(9).ToArray());
+                layout48.Merge(0);
+                desk.StageLayout(layout48);
+                ui.Refresh();
+                ui.Render("expanded",1344,756);
+                Check(Grid.GetColumnSpan(ui.cells[0])==2 && ui.cells[7].Visibility==Visibility.Collapsed &&
+                    Grid.GetColumn(ui.cells[8])==9 && !ui.push.IsEnabled,"Expanded geometry and deployment guard");
+                desk.Undo();
+                ui.Refresh();
+                Check(Grid.GetColumnSpan(ui.cells[0])==1 && ui.cells[7].Visibility==Visibility.Visible,"Restore standard geometry");
                 desk.StageReplacement(PackFile.Format(),"sample.mpk",message=>true);
                 Check(desk.PendingCount==1,"Local replacement staged");
                 using(var review=new SaveReview(desk,new[]{desk.LeftPane.File},f=>true,Desk.Summary)) {
@@ -192,7 +206,18 @@ internal sealed partial class Desk
                 ui.lists[1].SelectAll();
                 ui.copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(desk.PendingCount==1 && desk.LeftPane.File.Read(0).Notes.Count==3,"Reverse copy");
-                desk.CommitAll("Selected controller to P09");
+                string recovery=desk.CommitAll("Selected controller to P09");
+                using(var saved=new SaveConfirmation(desk,1,desk.Backup.Project,recovery)) {
+                    Check(saved.Folders.Children.Count==2,"Project and metadata recovery folders");
+                    MaintenanceWindow.RenderDeviceView(saved.Root,"saved-light",540,304);
+                }
+                ui.light=false;
+                ui.Palette();
+                using(var saved=new SaveConfirmation(desk,1,desk.Backup.Project,recovery)) {
+                    MaintenanceWindow.RenderDeviceView(saved.Root,"saved-dark",540,304);
+                }
+                ui.light=true;
+                ui.Palette();
                 var reopened=new Collection45(project.Folder);
                 Check(reopened.Trusted && reopened.Files[8].Read(0).Notes.Count==3 &&
                     reopened.Files[10].Current.SequenceEqual(raw),"Verified project save");
@@ -246,7 +271,7 @@ internal sealed partial class MaintenanceWindow
         using(var layout=new LayoutPreview(desk,folder,0)) {
             PakFiles.Require(layout.Merge.IsEnabled && !layout.Split.IsEnabled,"Initial layout");
             layout.Merge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            RenderDeviceView(layout.Root,"layout"+suffix,920,415);
+            RenderDeviceView(layout.Root,"layout"+suffix,920,470);
             PakFiles.Require(layout.Split.IsEnabled,"Preview merge");
             layout.Split.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PakFiles.Require(!layout.Split.IsEnabled && !source.Files.Any(f=>f.Changed),"Preview isolation");

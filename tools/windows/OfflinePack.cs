@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-// Windows counterpart of tools/mpk.py. Only standard, single-bank images.
+// Windows counterpart of tools/mpk.py. Standard images and experimental offline multi-bank images.
 internal sealed class PakNote
 {
     static readonly byte[] Magic = Encoding.ASCII.GetBytes("CPAKNOTE\x01");
@@ -19,14 +19,14 @@ internal sealed class PakNote
     internal static void Validate(byte[] entry)
     {
         PakFiles.Require(entry.Length == 32 && entry.Take(4).Any(x=>x!=0) &&
-            (entry[4] | entry[5]) != 0 && entry[6]==0 && entry[7]>=5 &&
+            (entry[4] | entry[5]) != 0 && entry[6]<3 && entry[7]>=(entry[6]==0?5:1) &&
             entry[7]<128 && (entry[8]&2)!=0, "Invalid or incomplete note entry.");
     }
 
     internal PakNote(int slot, byte[] entry, byte[] data)
     {
         Validate(entry);
-        PakFiles.Require(data.Length>0 && data.Length<=123*256 && data.Length%256==0,
+        PakFiles.Require(data.Length>0 && data.Length<=373*256 && data.Length%256==0,
                          "Invalid note length.");
         Slot=slot; Entry=entry; Data=data;
     }
@@ -72,77 +72,97 @@ internal sealed class OfflinePack
     internal bool Protected { get { return !StandardName || Name.EndsWith("P09"); } }
 
     int Word(int pos) { return image[pos]*256+image[pos+1]; }
-    static byte Sum(byte[] data) { return (byte)data.Skip(266).Take(246).Sum(x=>(int)x); }
+    internal readonly int Banks;
+    internal int Capacity { get { return 125*Banks-2; } }
+    int DirectoryStart { get { return (1+2*Banks)*256; } }
+    static int First(int bank,int banks) { return bank==0?3+2*banks:1; }
+    static int Table(int bank) { return 256*(bank+1); }
+    // Links encode bank and page as two bytes. Page zero in every bank is reserved.
+    static int Link(int address) { return Table(address>>8)+2*(address&255); }
+    static int Offset(int address) { return (address>>8)*32768+(address&255)*256; }
+    static void Store(byte[] bytes,int at,int value)
+    {
+        bytes[at]=(byte)(value>>8);
+        bytes[at+1]=(byte)value;
+    }
+    static byte Sum(byte[] bytes,int bank,int banks)
+    {
+        int start=Table(bank),sum=0;
+        for(int i=First(bank,banks)*2;i<256;i++) sum+=bytes[start+i];
+        return (byte)sum;
+    }
+    internal static void Mirror(byte[] bytes,int banks)
+    {
+        for(int b=0;b<banks;b++) bytes[Table(b)+1]=Sum(bytes,b,banks);
+        Buffer.BlockCopy(bytes,256,bytes,Table(banks),256*banks);
+    }
+    IEnumerable<int> Addresses()
+    {
+        for(int b=0;b<Banks;b++)
+            for(int p=First(b,Banks);p<128;p++) yield return b*256+p;
+    }
 
     internal OfflinePack(string name, byte[] bytes)
     {
         Name=name;
-        PakFiles.Require(bytes.Length==32768,"Expected a 32 KiB MPK.");
+        Banks=bytes.Length/PakFiles.Size;
+        PakFiles.Require(Banks>=1 && Banks<=3 && bytes.Length==Banks*PakFiles.Size,"Expected a 32, 64 or 96 KiB MPK.");
         image=(byte[])bytes.Clone();
-        foreach (int pos in new[]{96,128,192})
-            PakFiles.Require(image.Skip(32).Take(32).SequenceEqual(image.Skip(pos).Take(32)),
-                             "Pack ID copies disagree.");
+        foreach(int pos in new[]{96,128,192})
+            PakFiles.Require(image.Skip(32).Take(32).SequenceEqual(image.Skip(pos).Take(32)),"Pack ID copies disagree.");
         int sum=Enumerable.Range(0,14).Sum(i=>Word(32+i*2)) & 65535;
         PakFiles.Require(Word(60)==sum && Word(62)==((0xfff2-sum)&65535) &&
-            (image[57]&1)!=0 && image[58]==1, "Invalid ID or unsupported pack size.");
-        PakFiles.Require(image.Skip(256).Take(256).SequenceEqual(image.Skip(512).Take(256)) &&
-            image[257]==Sum(image), "Allocation copies or checksum invalid.");
-        var used=new HashSet<int>();
-        for (int slot=1;slot<=16;slot++)
-        {
-            byte[] entry=image.Skip(768+(slot-1)*32).Take(32).ToArray();
-            if (entry.All(x=>x==0)) continue;
+            (image[57]&1)!=0 && image[58]==Banks,"Invalid ID or unsupported pack size.");
+        for(int b=0;b<Banks;b++)
+            PakFiles.Require(image.Skip(Table(b)).Take(256).SequenceEqual(image.Skip(Table(b+Banks)).Take(256)) &&
+                image[Table(b)+1]==Sum(image,b,Banks),"Allocation copies or checksum invalid.");
+        var free=new HashSet<int>(Addresses());
+        for(int slot=1;slot<=16;slot++) {
+            byte[] entry=image.Skip(DirectoryStart+(slot-1)*32).Take(32).ToArray();
+            if(entry.All(x=>x==0)) continue;
             PakNote.Validate(entry);
             var data=new List<byte>();
-            for (int page=entry[7];page!=1;page=Word(256+2*page))
-            {
-                PakFiles.Require(page>=5 && page<128 && used.Add(page),
-                                 "Invalid link, loop or shared page in slot "+slot+".");
-                data.AddRange(image.Skip(page*256).Take(256));
+            for(int page=entry[6]*256+entry[7];page!=1;page=Word(Link(page))) {
+                PakFiles.Require(free.Remove(page),"Invalid link, loop or shared page in slot "+slot+".");
+                int offset=Offset(page);
+                for(int k=0;k<256;k++) data.Add(image[offset+k]);
             }
             var note=new PakNote(slot,entry,data.ToArray());
             PakFiles.Require(!Notes.Any(n=>n.Key==note.Key),"Duplicate note identity.");
             Notes.Add(note);
         }
-        for (int p=5;p<128;p++)
-            PakFiles.Require(used.Contains(p) || Word(256+2*p)==3,"Orphan or invalid page "+p+".");
+        foreach(int p in free) PakFiles.Require(Word(Link(p))==3,"Orphan or invalid page "+p+".");
     }
-
     internal byte[] Remove(PakNote note)
     {
         var old=Notes.Single(n=>n.Key==note.Key);
         byte[] result=(byte[])image.Clone();
-        Array.Clear(result,768+(old.Slot-1)*32,32);
-        for(int page=old.Entry[7];page!=1;page=Word(256+page*2))
-        {
-            result[257+page*2]=3;
-            Array.Clear(result,page*256,256);
+        Array.Clear(result,DirectoryStart+(old.Slot-1)*32,32);
+        for(int page=old.Entry[6]*256+old.Entry[7];page!=1;page=Word(Link(page))) {
+            Store(result,Link(page),3);
+            Array.Clear(result,Offset(page),256);
         }
-        result[257]=Sum(result);
-        Buffer.BlockCopy(result,256,result,512,256);
+        Mirror(result,Banks);
         new OfflinePack(Name,result);
         return result;
     }
-
     internal byte[] Insert(PakNote note)
     {
         PakFiles.Require(!Notes.Any(n=>n.Key==note.Key),"Duplicate note identity.");
         PakFiles.Require(Notes.Count<16,"Directory full.");
-        var pages=Enumerable.Range(5,123).Where(p=>Word(256+2*p)==3)
-            .OrderByDescending(p=>p==note.Entry[7]).Take(note.Pages).ToList();
+        var pages=Addresses().Where(p=>Word(Link(p))==3)
+            .OrderByDescending(p=>p==note.Entry[6]*256+note.Entry[7]).Take(note.Pages).ToList();
         PakFiles.Require(pages.Count==note.Pages,"Insufficient free pages.");
         int slot=Enumerable.Range(1,16).First(i=>!Notes.Any(n=>n.Slot==i));
         byte[] result=(byte[])image.Clone();
-        int pos=768+(slot-1)*32;
+        int pos=DirectoryStart+(slot-1)*32;
         note.Entry.CopyTo(result,pos);
-        result[pos+7]=(byte)pages[0];
-        for (int i=0;i<pages.Count;i++)
-        {
-            result[257+2*pages[i]]=(byte)(i+1==pages.Count ? 1 : pages[i+1]);
-            Buffer.BlockCopy(note.Data,i*256,result,pages[i]*256,256);
+        Store(result,pos+6,pages[0]);
+        for(int i=0;i<pages.Count;i++) {
+            Store(result,Link(pages[i]),i+1==pages.Count?1:pages[i+1]);
+            Buffer.BlockCopy(note.Data,i*256,result,Offset(pages[i]),256);
         }
-        result[257]=Sum(result);
-        Buffer.BlockCopy(result,256,result,512,256);
+        Mirror(result,Banks);
         var rebuilt=new OfflinePack(Name,result);
         var added=rebuilt.Notes.Single(n=>n.Slot==slot);
         PakFiles.Require(added.Key==note.Key && added.Data.SequenceEqual(note.Data) &&
@@ -198,18 +218,20 @@ internal sealed class OfflinePack
                 "Use one GAMEHEX=F01P02,F01P03 rule per source game. Separate rules with semicolons.");
             allowed.Add(parts[0],parts[1].Split(','));
         }
-        var targets=available.Where(p=>!p.Protected && p.Name!=Name && p.Name.Substring(0,3)==Name.Substring(0,3))
-            .ToDictionary(p=>p.Name,p=>p.Notes.ToList());
+        var possible=available.Where(p=>!p.Protected && p.Name!=Name && p.Name.Substring(0,3)==Name.Substring(0,3))
+            .ToList();
+        var capacities=possible.ToDictionary(p=>p.Name,p=>p.Capacity);
+        var targets=possible.ToDictionary(p=>p.Name,p=>p.Notes.ToList());
         var report=new StringBuilder();
         foreach (var note in Notes.OrderByDescending(n=>n.Pages))
         {
             var rejected=new List<string>();
             string best=null;
-            int space=124;
+            int space=int.MaxValue;
             foreach (string id in targets.Keys.OrderBy(x=>x))
             {
                 var dest=targets[id];
-                int remaining=123-dest.Sum(n=>n.Pages)-note.Pages;
+                int remaining=capacities[id]-dest.Sum(n=>n.Pages)-note.Pages;
                 if (allowed.ContainsKey(note.Game) && !allowed[note.Game].Contains(id)) rejected.Add(id+" compatibility");
                 else if (dest.Any(n=>n.Key==note.Key)) rejected.Add(id+" duplicate");
                 else if (dest.Count+slots>=16) rejected.Add(id+" note limit or reserve");

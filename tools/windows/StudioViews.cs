@@ -13,6 +13,7 @@ internal sealed partial class Desk
     internal sealed partial class Studio
     {
         readonly TextBlock[] paths=new TextBlock[2], titles=new TextBlock[2], capacities=new TextBlock[2], hints=new TextBlock[2];
+        readonly TextBlock[] units=new TextBlock[9];
         readonly Button[] cells=new Button[45], locks=new Button[2], formats=new Button[2], imports=new Button[2], exports=new Button[2];
         readonly ListBox[] lists={new ListBox(),new ListBox()};
         readonly ListBox files=new ListBox();
@@ -41,13 +42,13 @@ internal sealed partial class Desk
                 paths[k].MouseLeftButtonUp+=delegate { Execute(k==0?(Action)d.ChooseProject:d.PickLocal); };
                 var pane=Rows(Find<Grid>(k==0?"Matrix":"Files"),41,0,45);
                 var head=Row(pane,0);
-                Label(head,k==0?"BANK MATRIX    /    45 packs":"LOCAL MPK FILES","Ink",12).FontWeight=FontWeights.SemiBold;
+                Label(head,k==0?"BANK MATRIX    /    45 units":"LOCAL MPK FILES","Ink",12).FontWeight=FontWeights.SemiBold;
                 var body=Row(pane,1,false);
                 var actions=Row(pane,2,false);
                 var tools=Bar(actions,HorizontalAlignment.Left);
                 locks[k]=Command(tools,"Lock","\uE72E",()=>d.ToggleLock(sides[k]));
                 var right=Bar(actions);
-                if(k==0) replace=Command(right,"Replace MPK…","\uE8AB",d.ReplacePack,"Stage a local 32 KiB replacement");
+                if(k==0) replace=Command(right,"Replace MPK…","\uE8AB",d.ReplacePack,"Stage a same-size local replacement");
                 formats[k]=Command(right,"Format","\uE7BA",()=>d.Format(sides[k]));
                 formats[k].SetResourceReference(Control.ForegroundProperty,"Danger");
                 if(k==0) {
@@ -99,7 +100,7 @@ internal sealed partial class Desk
             grid.RowDefinitions.Add(new RowDefinition {Height=new GridLength(21)});
             for(int i=1;i<=9;i++) {
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
-                var col=Label(grid,"P0"+i,i==9?"Violet":"Muted",11);
+                var col=units[i-1]=Label(grid,"P0"+i,i==9?"Violet":"Muted",11);
                 col.HorizontalAlignment=HorizontalAlignment.Center;
                 Grid.SetColumn(col,i);
             }
@@ -144,6 +145,11 @@ internal sealed partial class Desk
         {
             var cell=cells[i];
             var file=d.Backup==null?null:d.Backup.Files[i];
+            cell.Visibility=file!=null && file.Inactive?Visibility.Collapsed:Visibility.Visible;
+            if(file!=null && file.Inactive) { cell.Content=null; cell.IsEnabled=false; return; }
+            int unit=file==null?i%9:d.Backup.Files.Skip(i/9*9).Take(i%9).Sum(f=>f.Width);
+            Grid.SetColumn(cell,1+Math.Min(8,unit));
+            Grid.SetColumnSpan(cell,file==null?1:Math.Max(1,Math.Min(4,file.Width)));
             bool selected=file!=null && file==d.LeftPane.File;
             bool compat=i%9==8;
             Background(cell,selected?"Selection":compat?"Purple":"Raised");
@@ -155,11 +161,19 @@ internal sealed partial class Desk
             OfflinePack pack=null;
             string status=file==null?"No project":file.Describe(0,out pack);
             bool warning=pack==null && file!=null && status!="Erased";
-            string value=file==null?"—":warning?"Check":pack==null?"\u2014":pack.Notes.Count==16?"16/16":pack.Used+"/123";
+            string value=file==null?"—":warning?"Check":pack==null?"\u2014":pack.Notes.Count==16?"16/16":pack.Used+"/"+pack.Capacity;
+            if(file!=null && d.Backup.Expanded && !compat) {
+                value="P0"+(i%9+1)+(file.Width>1?" · "+file.Width*32+" KiB":"")+"\n"+value;
+            }
             var label=Label(box,value,warning?"Warn":selected?"Blue":compat?"Violet":"Ink",11.5);
             label.HorizontalAlignment=HorizontalAlignment.Center;
+            label.TextAlignment=TextAlignment.Center;
+            if(file!=null && d.Backup.Expanded && !compat) {
+                label.FontSize=10;
+                label.LineHeight=11;
+            }
             label.Margin=new Thickness(0,0,0,pack==null?0:3);
-            if(pack!=null) SetMeter(Meter(box,compat?"Violet":"Blue"),pack.Used,123);
+            if(pack!=null) SetMeter(Meter(box,compat?"Violet":"Blue"),pack.Used,pack.Capacity);
             if(file!=null && file.Locked) {
                 var icon=Label(box,"\uE72E","Muted",10);
                 icon.FontFamily=new FontFamily("Segoe MDL2 Assets");
@@ -170,8 +184,8 @@ internal sealed partial class Desk
                 icon.HorizontalAlignment=HorizontalAlignment.Right;
                 icon.VerticalAlignment=VerticalAlignment.Top;
             }
-            string info=PakFiles.Name(i)+(compat?"   /   Compatibility":"")+"\n"+
-                (status=="Erased"?"Unformatted":status)+(pack==null?"":"    "+(123-pack.Used)+" pages free    "+(16-pack.Notes.Count)+" note slots free")+
+            string info=PakFiles.Name(i)+(file!=null?"    /    Units "+(unit+1)+"–"+(unit+file.Width):"")+(compat?"   /   Compatibility":"")+"\n"+
+                (status=="Erased"?"Unformatted":status)+(pack==null?"":"    "+(pack.Capacity-pack.Used)+" pages free    "+(16-pack.Notes.Count)+" note slots free")+
                 (file!=null && file.Locked?"    Locked":"")+(file!=null && file.Changed?"    Modified":"");
             cell.ToolTip=info;
             AutomationProperties.SetName(cell,info);
@@ -322,14 +336,14 @@ internal sealed partial class Desk
             exports[k].IsEnabled=file!=null && file.Problem==null;
             imports[k].IsEnabled=formats[k].IsEnabled && (pack!=null || state=="Unformatted");
             capacities[k].Text=pack==null?(file==null?"Select a pack above":state):
-                pack.Used+" / 123 pages                   "+pack.Notes.Count+" / 16 notes                "+(123-pack.Used)+" pages free";
+                pack.Used+" / "+pack.Capacity+" pages                   "+pack.Notes.Count+" / 16 notes                "+(pack.Capacity-pack.Used)+" pages free";
             capacities[k].ToolTip=capacities[k].Text;
             for(int j=0;j<2;j++) meters[k,j].Visibility=pack==null?Visibility.Collapsed:Visibility.Visible;
             var list=lists[k];
             var selected=list.SelectedItems.Cast<ListBoxItem>().Select(x=>x.Tag).ToArray();
             list.Items.Clear();
             if(pack!=null) {
-                SetMeter(meters[k,0],pack.Used,123);
+                SetMeter(meters[k,0],pack.Used,pack.Capacity);
                 SetMeter(meters[k,1],pack.Notes.Count,16);
                 foreach(var note in pack.Notes) {
                     var item=new ListBoxItem {Tag=note,Content=Columns(true,note.Slot.ToString("00"),note.Title,note.Game,note.Pages.ToString())};
@@ -371,8 +385,11 @@ internal sealed partial class Desk
                 paths[1].Text=d.directory==null?"LOCAL FILES     Open a folder or MPK":"LOCAL FILES     "+CompactPath(d.directory);
                 paths[0].ToolTip=project==null?"Open project":project.Folder;
                 paths[1].ToolTip=d.directory??"Open local";
+                for(int i=0;i<8;i++) units[i].Text=(project!=null && project.Expanded?"U0":"P0")+(i+1);
                 for(int i=0;i<45;i++) DrawCell(i);
-                layout.IsEnabled=consolidate.IsEnabled=project!=null && project.Trusted;
+                layout.IsEnabled=project!=null && project.Trusted;
+                consolidate.IsEnabled=layout.IsEnabled && d.LeftPane.File!=null && !d.LeftPane.File.Locked &&
+                    !d.LeftPane.File.Name.EndsWith("P09");
                 bool reload=files.Items.Count!=d.browser.Items.Count;
                 if(!reload) for(int i=0;i<files.Items.Count;i++) {
                     if(((ListBoxItem)files.Items[i]).Tag!=d.browser.Items[i].Tag) { reload=true; break; }

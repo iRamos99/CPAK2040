@@ -192,6 +192,7 @@ internal sealed class CardSnapshot
 
     internal string[] Differences(Collection45 collection)
     {
+        collection.RequireStandard();
         PakFiles.Require(collection.Trusted && !collection.Files.Any(f=>f.Changed),"Save and verify the project first.");
         return collection.Files.Where((f,i)=>!Pack(i).SequenceEqual(f.Current)).Select(f=>f.Name).ToArray();
     }
@@ -225,6 +226,7 @@ internal sealed class Pairing
     }
     internal static bool VerifyMatch(CardSnapshot card,Collection45 saved)
     {
+        saved.RequireStandard();
         var pair=Load(saved.Project);
         if(card.PendingBatch || pair==null || pair.Board!=card.Board || card.Differences(saved).Length!=0) return false;
         if(pair.Verified!=Encoding.ASCII.GetString(saved.Project.Head))

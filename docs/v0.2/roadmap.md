@@ -103,6 +103,14 @@ Use the [4.6 setup guide](new-pico.md) for new boards. The [4.4B procedure](new-
 firmware. Validate automatic comparison, local replacement, clone for another
 Pico and the physical write review on Windows before closing this phase.
 
+## 4.8. Offline layout management
+
+[Offline layout development and tests](phase-4-8.md) cover local layouts,
+experimental multi-bank filesystems, reversible merges and splits, note
+consolidation and revision history. This work runs independently of Phase 5.
+Standard projects remain compatible with 4.6. Expanded projects are offline
+only. Physical layout updates and game validation remain in Phase 6.
+
 ## 5. Standard N64 bus and save integrity — assembled board required
 
 Measure the original GPIO loop and address/control signals before enabling

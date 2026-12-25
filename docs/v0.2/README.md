@@ -17,8 +17,9 @@ See the [development phases](roadmap.md) for implementation and test gates.
 
 ## What the player gets
 
-Each of five folders has nine 32 KiB storage units. Grouping the first eight
-into larger Controller Paks is planned for a later phase. **P09 always remains a separate, writable
+Each of five folders has nine 32 KiB storage units. [Pack Manager 4.8](phase-4-8.md)
+can group the first eight into larger packs in offline projects. Firmware
+still uses nine independent images per folder. **P09 always remains a separate, writable
 32 KiB pack.** If a game has trouble with an expanded pack, four short clicks
 select the current folder's P09. This selects a different save image. It never
 splits an expanded pack or transfers a save between filesystems.

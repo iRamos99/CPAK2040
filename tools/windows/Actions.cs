@@ -55,7 +55,7 @@ internal sealed partial class Desk
         PakFiles.Require(Backup!=null && Backup.Trusted && Backup.Project!=null && !Project.InHistory(Backup.Folder),
             "Open a verified working project first.");
         var targets=Backup.Files.Where(f=>!f.Locked && !f.ContentChanged && f.Problem==null &&
-            f.Count==1 && f.Current.All(b=>b==255)).ToArray();
+            f.Count==1 && f.Width==1 && f.Current.All(b=>b==255)).ToArray();
         PakFiles.Require(targets.Length>0,"No unlocked, unformatted packs without pending content edits.");
         string names=String.Join("\r\n",targets.GroupBy(f=>f.Name.Substring(0,3))
             .Select(group=>String.Join(", ",group.Select(f=>f.Name))));
@@ -69,7 +69,7 @@ internal sealed partial class Desk
     {
         Writable(side);
         if(Confirm("Erase all notes and format "+side.File.Name+" (member "+(side.Index+1)+") when you save?"))
-            Stage(side.File,side.File.Replace(side.Index,PackFile.Format(),side.File.Current));
+            Stage(side.File,side.File.Replace(side.Index,PackFile.Format(side.File.Width),side.File.Current));
     }
     partial void Setup()
     {
