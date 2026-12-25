@@ -32,6 +32,15 @@ endif()
 
 project(${PROJECT})
 
+if(CPAK_V02)
+    # Boot2 is assembled by the SDK, separately from the application.
+    # 250 MHz clk_sys / 4 = 62.5 MHz QSPI, including first provisioning.
+    add_compile_definitions(PICO_FLASH_SPI_CLKDIV=4)
+    if(CPAK_PROVISION OR CPAK_UNIFIED)
+        # Pin the firmware build stamp so the wizard can verify exact images.
+        add_compile_definitions(PICO_PROGRAM_BUILD_DATE="Dec 25 2026")
+    endif()
+endif()
 pico_sdk_init()
 
 add_compile_options( -Ofast -Wall )
@@ -86,5 +95,6 @@ set_property(TARGET ${PROJECT} APPEND PROPERTY LINK_DEPENDS
              ${CMAKE_CURRENT_SOURCE_DIR}/check_image.py)
 add_custom_command(TARGET ${PROJECT} POST_BUILD
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_image.py
-            $<TARGET_FILE:${PROJECT}> ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT}.uf2 ${RESERVED_OFFSET}
+            $<TARGET_FILE:${PROJECT}> ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT}.uf2 ${RESERVED_OFFSET} $<$<BOOL:${CPAK_V02}>:--div4>
+    COMMAND_EXPAND_LISTS
     VERBATIM)

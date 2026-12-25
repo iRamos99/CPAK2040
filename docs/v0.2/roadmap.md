@@ -111,6 +111,12 @@ consolidation and revision history. This work runs independently of Phase 5.
 Standard projects remain compatible with 4.6. Expanded projects are offline
 only. Physical layout updates and game validation remain in Phase 6.
 
+## 4.9. New Pico setup and reference
+
+[Guided setup and bench checks](phase-4-9.md) cover embedded firmware,
+explicit transfer approval, a verified backup project, optional formatting
+and the offline LED guide. Fresh-board validation remains open.
+
 ## 5. Standard N64 bus and save integrity — assembled board required
 
 Measure the original GPIO loop and address/control signals before enabling

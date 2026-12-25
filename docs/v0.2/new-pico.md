@@ -1,5 +1,17 @@
 # Set up a new Pico with 45 Controller Paks
 
+**Pack Manager 4.9.1 dev** includes [guided setup](phase-4-9.md). Start
+with the device disconnected. Choose **Device → Set up a new Pico**.
+The executable includes both UF2 images. Use **Device → Navigation & LED
+guide** to replay startup patterns even when offline. The manual procedure
+below remains available.
+
+If both installations already completed on a fresh unpaired board running
+Test A or the 4.9.1 bundled runtime, connect in CPAK46USB and choose
+**Device → Resume new Pico setup**. This starts at Step 5. Allow time for
+three uncached 2 MiB reads. Stop on any mismatch. Never repeat provisioning
+to resolve a verification error. For a paired or nonblank device, use Manage device.
+
 Use [4.6 unified USB](phase-4-6.md) for this procedure. Boards still running
 4.4B use [separate USB modes](new-pico-4-4B.md).
 
@@ -19,9 +31,9 @@ Use these local files under `artifacts` or build them as described below.
 
 | File | When to use it |
 | --- | --- |
-| `CPAK2040-v02-PROVISION-45.uf2` | Once, to initialize layout metadata |
-| `CPAK2040-v02-45-phase4.6-dev.uf2` | Standalone runtime with unified USB |
-| `CPAK2040-Pack-Manager-v02-45-phase4.7.1-dev.exe` | Windows project manager, development build |
+| `CPAK2040-v02-PROVISION-45-div4.uf2` | Once, to initialize layout metadata |
+| `CPAK2040-v02-45-phase4.6-div4-dev.uf2` | Standalone runtime with unified USB |
+| `CPAK2040-Pack-Manager-v02-45-phase4.9.1-dev.exe` | Windows project manager, development build |
 
 The provisioning utility leaves the pack contents alone. The runtime firmware
 does not format packs on startup. Pack Manager creates their filesystems.
@@ -46,7 +58,7 @@ does not format packs on startup. Pack Manager creates their filesystems.
 2. Expect **CPAK46USB** with 45 read-only MPKs, DEVICE.BIN and FLASH.BIN.
    Explorer can copy files off the Pico. Use Pack Manager for writes. Cancel any Windows
    format or repair prompt. Never copy a raw capture onto RPI-RP2.
-3. Close other manager versions. Launch 4.7 and choose **Device → Manage device**.
+3. Close other manager versions. Launch 4.9.1 and choose **Device → Manage device**.
    Wait for automatic capture. Confirm the board ID, F01P01, layout 1 and
    45 standard packs. The capture format should read **4.6 unified**.
    Keep the verified pre-write recovery folder private and intact.
@@ -105,7 +117,6 @@ the alias before **Backup as project**, then use **Verify project** after
 reconnecting. Its toolbar opens Manage device without starting push preparation.
 
 Use the [Windows development environment](../development.md#build-and-test).
-Build the [provisioning target](phase-3.md) and [4.6 runtime](phase-4-6.md#build-and-regression-commands)
-in separate directories. Use the runtime UF2 from `.build/phase46` with
-`CPAK_UNIFIED:BOOL=ON`. Run `./tools/windows/build.ps1 -Studio` for the manager.
+Follow the [4.9.1 build steps](phase-4-9.md#development-build) to generate
+both divider-4 images and embed them in the manager.
 

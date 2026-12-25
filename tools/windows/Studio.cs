@@ -14,7 +14,7 @@ internal sealed partial class Desk
     internal ResourceDictionary DeviceTheme;
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.8.1 dev";
+        Text="CPAK2040    /    Pack Manager    4.9.1 dev";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
@@ -158,6 +158,9 @@ internal sealed partial class Desk
                 AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
                 AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
             }
+            if(mode=="Unified USB") AddMenuItem(menu,"Resume new Pico setup...",()=>d.SetupNewPico(true));
+            else AddMenuItem(menu,"Set up a new Pico...",mode=="Offline"?(Action)(()=>d.SetupNewPico(false)):null);
+            AddMenuItem(menu,"Navigation & LED guide",()=>{using(var guide=new PicoGuide(d)) guide.ShowDialog(d);});
             menu.Items.Add(new Separator());
             AddMenuItem(menu,"Safely eject Pico",CanEject()?(Action)EjectPico:null);
             return menu;
@@ -315,7 +318,7 @@ internal sealed partial class Desk
         void Refresh()
         {
             var project=d.Backup==null?null:d.Backup.Project;
-            revision.Text=project==null?"CPAK2040    /    4.8.1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
+            revision.Text=project==null?"CPAK2040    /    4.9.1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
             summary.MaxWidth=360;
             summary.Text=d.Backup==null?"No project open":!d.Backup.Trusted?"Recovery only    "+d.Backup.Error:
                 (d.Backup.Expanded?"Offline only · "+d.Backup.Files.Count(f=>!f.Inactive)+" packs":"45 packs")+"     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";

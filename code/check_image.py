@@ -41,7 +41,15 @@ def verify(elf, uf2, *, limit=LIMIT):
           f"UF2 [{min(pages):#x}, {max(pages)+256:#x}), limit {limit:#x}")
 
 if __name__ == "__main__":
+    div4 = sys.argv[-1] == "--div4"
+    if div4:
+        sys.argv.pop()
     if len(sys.argv) not in (3, 4):
-        sys.exit("usage: check_image.py firmware.elf firmware.uf2 [reserved-offset]")
+        sys.exit("usage: check_image.py firmware.elf firmware.uf2 [reserved-offset] [--div4]")
     limit = BASE + int(sys.argv[3], 0) if len(sys.argv) == 4 else LIMIT
-    verify(Path(sys.argv[1]).read_bytes(), Path(sys.argv[2]).read_bytes(), limit=limit)
+    image = Path(sys.argv[2]).read_bytes()
+    verify(Path(sys.argv[1]).read_bytes(), image, limit=limit)
+    if div4:
+        # SDK 1.5.1 boot2_w25q080: disable SSI, set BAUDR via movs r1,#4.
+        check(image[32+24:32+32] == bytes.fromhex("00 21 99 60 04 21 59 61"),
+              "unexpected boot2 flash divider or boot code, inspect SSI_BAUDR")

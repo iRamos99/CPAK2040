@@ -9,8 +9,14 @@ using System.Windows.Media.Imaging;
 internal static class StudioSmoke
 {
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
+        if(args.Length==1 && args[0]=="--verify-setup") {
+            var card=SetupFirmware.StableCapture(SetupFirmware.Find(true));
+            Desk.PicoSetup.VerifyNew(card);
+            Console.WriteLine("PASS setup verification, 3 uncached reads, runtime and blank packs on "+card.Board);
+            return 0;
+        }
         try { Desk.Studio.Test(); return 0; }
         catch(Exception error) { Console.Error.WriteLine(error); return 1; }
     }
@@ -18,11 +24,60 @@ internal static class StudioSmoke
 
 internal sealed partial class Desk
 {
+    internal sealed partial class PicoSetup
+    {
+        internal static void RenderProjectSteps(Desk desk,CardSnapshot fresh,string folder)
+        {
+            for(int i=5;i<=7;i++) using(var wizard=new PicoSetup(desk)) {
+                wizard.card=fresh;
+                wizard.capture=folder;
+                wizard.formatted=i==7;
+                wizard.Page(i);
+                MaintenanceWindow.RenderDeviceView(wizard.Root,"setup-"+i,820,520);
+            }
+        }
+    }
     internal sealed partial class Studio
     {
         static void Check(bool condition,string message)
         {
             if(!condition) throw new Exception(message);
+        }
+        static void CheckSetup(Desk desk)
+        {
+            Action<Action> reject=run=>{
+                try {run();} catch(InvalidDataException) {return;}
+                throw new Exception("Expected setup rejection");
+            };
+            foreach(bool runtime in new[]{false,true}) {
+                var bytes=SetupFirmware.Image(runtime);
+                int writes=0;
+                Action<string,byte[]> send=(path,data)=>{
+                    writes++;
+                    Check(data.SequenceEqual(bytes) && Path.GetFileName(path)==(runtime?"RUNTIME.UF2":"SETUP.UF2"),"Wrong UF2");
+                };
+                reject(()=>SetupFirmware.Transfer("boot",runtime,()=>"other",send));
+                reject(()=>SetupFirmware.Transfer("boot",runtime,()=>null,send));
+                SetupFirmware.Transfer("boot",runtime,()=>"boot",send);
+                Check(writes==1,"Exactly one transfer");
+                reject(()=>SetupFirmware.Transfer("boot",runtime,()=>"boot",(path,data)=>{writes++; throw new InvalidDataException();}));
+                Check(writes==2,"No automatic retry");
+                reject(()=>SetupFirmware.Validate(bytes,!runtime));
+                bytes[12]^=1;
+                reject(()=>SetupFirmware.Validate(bytes,runtime));
+            }
+            Check(SetupFirmware.IsBootInfo(new[]{"Board-ID: RPI-RP2"}) &&
+                !SetupFirmware.IsBootInfo(new[]{"Board-ID: RPI-RP2350"}),"Bootloader identity");
+            reject(()=>SetupFirmware.Single(new System.Collections.Generic.List<string>{"D","E"}));
+            Check(PicoGuide.Lit(299,1,1) && !PicoGuide.Lit(300,1,1) && !PicoGuide.Lit(899,1,1)
+                && PicoGuide.Lit(900,1,1) && !PicoGuide.Lit(1020,1,1),"LED timing");
+            using(var guide=new PicoGuide(desk))
+                MaintenanceWindow.RenderDeviceView(guide.Root,"guide",720,580);
+            for(int i=0;i<=4;i++) using(var wizard=new PicoSetup(desk)) {
+                wizard.Page(i);
+                MaintenanceWindow.RenderDeviceView(wizard.Root,"setup-"+i,820,520);
+            }
+            Console.WriteLine("PASS embedded UF2 identity and bounds, bootloader guards, setup and LED guide");
         }
         void Render(string name,int width,int height)
         {
@@ -94,7 +149,8 @@ internal sealed partial class Desk
                     ui.mode=mode;
                     ui.DeviceState();
                     var menu=ui.BuildDeviceMenu(null);
-                    Check(!((MenuItem)menu.Items[3]).IsEnabled,mode+" eject disabled");
+                    Check(!((MenuItem)menu.Items[5]).IsEnabled,mode+" eject disabled");
+                    Check(((MenuItem)menu.Items[2]).IsEnabled==(mode=="Offline") && ((MenuItem)menu.Items[3]).IsEnabled,"Setup and guide");
                     Check(((MenuItem)menu.Items[0]).IsEnabled==(mode=="Maintenance"),mode+" maintenance menu");
                     Check(((MenuItem)menu.Items[1]).IsEnabled==(mode=="Maintenance" || mode=="Backup" || mode=="Restore"),mode+" backup menu");
                 }
@@ -115,7 +171,11 @@ internal sealed partial class Desk
                     Check(!controls[2].Visible,"Eject details collapse");
                 }
                 var unified=ui.BuildDeviceMenu(null);
-                Check(((MenuItem)unified.Items[2]).IsEnabled,"Idle unified eject without project");
+                Check(((MenuItem)unified.Items[4]).IsEnabled && ((MenuItem)unified.Items[1]).IsEnabled &&
+                    ((MenuItem)unified.Items[1]).Header.ToString().StartsWith("Resume"),"Unified resume and eject");
+                using(var resume=new PicoSetup(desk,true))
+                    MaintenanceWindow.RenderDeviceView(resume.Root,"setup-resume",820,520);
+                CheckSetup(desk);
                 ui.ejecting=true;
                 Check(!ui.CanEject(),"No double eject");
                 ui.ejecting=false;
@@ -124,7 +184,7 @@ internal sealed partial class Desk
                     Check(!ui.CanEject(),"No eject during device operation");
                     desk.RemoveOwnedForm(busy);
                 }
-                Check(((MenuItem)unified.Items[0]).IsEnabled && unified.Items.Count==3,"Unified manage and eject");
+                Check(((MenuItem)unified.Items[0]).IsEnabled && unified.Items.Count==5,"Unified manage and eject");
                 ui.mode="Offline";
                 Console.WriteLine("PASS device menu states and project backup dialog");
                 ui.light=false;
@@ -295,6 +355,44 @@ internal sealed partial class MaintenanceWindow
         BitConverter.GetBytes(CardSnapshot.Crc(image,0,image.Length)).CopyTo(report,40);
         BitConverter.GetBytes(CardSnapshot.Crc(report,0,60)).CopyTo(report,60);
         var device=new CardSnapshot(report,image);
+        if(suffix=="") {
+            var blank=(byte[])image.Clone();
+            var info=(byte[])report.Clone();
+            info[8]=99;
+            for(int i=CardSnapshot.Start;i<blank.Length;i++) blank[i]=255;
+            var runtime=SetupFirmware.Image(true);
+            for(int i=0;i<runtime.Length/512;i++) Buffer.BlockCopy(runtime,512*i+32,blank,256*i,256);
+            BitConverter.GetBytes(CardSnapshot.Crc(blank,0,blank.Length)).CopyTo(info,40);
+            BitConverter.GetBytes(CardSnapshot.Crc(info,0,60)).CopyTo(info,60);
+            var fresh=new CardSnapshot(info,blank);
+            int reads=0;
+            SetupFirmware.CheckReads(fresh,()=>{reads++; return blank;});
+            PakFiles.Require(reads==3,"Expected three stability reads");
+            reads=0;
+            try {
+                SetupFirmware.CheckReads(fresh,()=>++reads==2?image:blank);
+                throw new Exception("Unstable flash accepted");
+            } catch(InvalidDataException) { PakFiles.Require(reads==2,"Must stop on first mismatch"); }
+            Desk.PicoSetup.VerifyNew(fresh);
+            var initial=fresh.Save(dir);
+            var dest=Path.Combine(dir,"Wizard");
+            try {
+                Desk.PicoSetup.CreatePaired(fresh,device,initial,dest,"Wrong board");
+                throw new Exception("Changed board accepted");
+            } catch(InvalidDataException) {}
+            Desk.PicoSetup.CreatePaired(fresh,fresh,initial,dest,"New Pico");
+            using(var setupDesk=new Desk()) {
+                setupDesk.DeviceTheme=desk.DeviceTheme;
+                setupDesk.Open(true,dest);
+                var setupBaseline=Pairing.Load(setupDesk.Backup.Project).Verified;
+                Desk.PicoSetup.PreparePacks(setupDesk,fresh);
+                Desk.PicoSetup.RenderProjectSteps(setupDesk,fresh,initial);
+                var updated=new Collection45(dest);
+                PakFiles.Require(fresh.Differences(updated).Length==45 && fresh.Differences(new Collection45(initial)).Length==0 &&
+                    Pairing.Load(updated.Project).Verified==setupBaseline,"Wizard initialization must retain initial backup and baseline.");
+            }
+            Console.WriteLine("PASS simulated setup backup, board change rejection, pairing, format and save 45");
+        }
         var saved=device.Save(dir);
         var local=Project.Create(Path.Combine(dir,"device-demo"),"Test Pico 01",new Collection45(saved));
         PakFiles.Require(!Pairing.VerifyMatch(device,local),"Unexpected auto-pair");
