@@ -25,7 +25,7 @@ try {
         Copy-Item -LiteralPath LICENSE -Destination dist/LICENSE.txt
         Copy-Item -LiteralPath "$env:PICO_SDK_PATH/LICENSE.TXT" -Destination dist/Pico-SDK-LICENSE.txt
         Copy-Item -LiteralPath "$env:PICO_SDK_PATH/lib/tinyusb/LICENSE" -Destination dist/TinyUSB-LICENSE.txt
-        Copy-Item -LiteralPath docs/pack-manager.md -Destination dist/README.md
+        Copy-Item -LiteralPath docs2/pack-manager.md -Destination dist/README.md
         Get-FileHash dist/CPAK2040-Pack-Manager-1.0-rc1.exe | ForEach-Object {
             "$($_.Hash)  CPAK2040-Pack-Manager-1.0-rc1.exe" | Set-Content -Encoding Ascii dist/SHA256SUMS
         }

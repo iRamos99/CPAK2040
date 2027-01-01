@@ -2,8 +2,8 @@
 
 ## Version scope
 
-For v0.2 development, follow [the v0.2 specification](docs/v0.2/README.md) and
-[phased plan](docs/v0.2/roadmap.md). They supersede the 40-bank counts, fixed
+For v0.2 development, follow [the v0.2 specification](docs2/v0.2/README.md) and
+[phased plan](docs2/v0.2/roadmap.md). They supersede the 40-bank counts, fixed
 index arithmetic, three-click ceiling, USB geometry and migration deliverables
 below only for v0.2. Each of five folders has eight configurable 32 KiB units
 and a permanent standard P09. Four short clicks select P09 in the current
@@ -106,7 +106,7 @@ Prefer programmatic generation of a consistent FAT12 volume (or a well-tested eq
 1. Inspect the local fork, its `git status`, commit, README, relevant sources, licensing, existing instructions and CMake build files. Respect unrelated user changes; do not overwrite, force-push or reset the working tree. Determine the Pico SDK, ARM toolchain, CMake/Ninja requirements and documented build entry point (`code/` in upstream). Prefer a reproducible pinned compatible SDK/toolchain; document any installation commands rather than silently altering the user's system. Support the user's Windows/WSL development setup where applicable.
 2. Establish a baseline build of the unmodified firmware and record commands, warnings, SDK/toolchain versions, artifact sizes, map/ELF/UF2 and relevant source behavior. If a required dependency cannot be installed or baseline cannot be built, report the concrete blocker; do not pretend success. Baseline hardware behavior remains unverified until hardware is available.
 3. Implement in small, reviewable stages: shared geometry/index math and host tests; gesture decoder/LED tests; safe navigation and save coordination; USB filesystem/restore safety; documentation and target build. Keep pure logic hardware-independent for host testing where practical. Use focused regression tests before integrating riskier changes. Do not introduce unrelated refactoring.
-4. Preserve upstream attribution and license. Update README or a dedicated `docs/` guide with configuration, gesture timings, LED patterns, USB filename/restore mapping, flash layout, migration and rollback, build/flash instructions, and test procedures. Clearly identify experimental behavior.
+4. Preserve upstream attribution and license. Update README or a dedicated `docs2/` guide with configuration, gesture timings, LED patterns, USB filename/restore mapping, flash layout, migration and rollback, build/flash instructions, and test procedures. Clearly identify experimental behavior.
 5. Build the target for the original `pico`, generate a clearly identified development UF2, report real firmware size and RAM estimates vs. limits, verify actual programming addresses and storage boundary, and run available host tests. Do not claim successful flash or console behavior unless personally observed with appropriate hardware. Do not automatically flash a connected Pico, erase flash, restore pack data, alter PCBs, or publish/merge/push changes without explicit user authorization. Use fresh test hardware and disposable save data first.
 
 ## Acceptance and test matrix

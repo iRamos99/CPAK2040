@@ -12,7 +12,7 @@
 
 // Shared USB and BOOTSEL helpers. The legacy standalone entry point
 // keeps core 1 parked. For current console startup see board45.c.
-// See docs/upstream-bus.c.txt for the original GPIO loop and pin map.
+// See docs2/upstream-bus.c.txt for the original GPIO loop and pin map.
 #include "volume.h"
 #include "tusb.h"
 #ifdef CPAK_V02
