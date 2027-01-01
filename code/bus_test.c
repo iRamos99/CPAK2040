@@ -150,6 +150,53 @@ static bool replay(void) {
     }
     return cycle(WRITE_CYCLE,0,128,123)==128 && cycle(READ_CYCLE,0,0,123)==128;
 }
+#ifdef CPAK_FIXTURE_IDLE
+static bool read_pak(void) {
+    uint32_t fingerprint=2166136261u;
+    for(unsigned addr=0;addr<RAM_BYTES;addr++) {
+        if(!(addr&255) && !stdio_usb_connected()) return false;
+        unsigned byte=cycle(READ_CYCLE,addr,0,500);
+        if(fault) return false;
+        fingerprint=(fingerprint^byte)*16777619u;
+    }
+    printf("READPAK fnv1a=%08lx bytes=%u\n",(unsigned long)fingerprint,(unsigned)RAM_BYTES);
+    return true;
+}
+
+static void set_controls(unsigned level) {
+    pio_sm_exec(pio0,0,pio_encode_set(pio_pins,level));
+    busy_wait_us_32(2);
+}
+
+static bool hold_idle_low(void) {
+    // Assert /WE and /OE while deselected. Deselect before raising
+    // either strobe, so the stimulus never issues a selected write or read.
+    gpio_put_masked(PROBE_ADDR|DATA_BITS,0);
+    sio_hw->gpio_oe_set=DATA_BITS;
+    set_controls(3);
+    set_controls(1);
+    set_controls(0);
+    puts("IDLELOW active for 20 seconds; tap BOOTSEL on the emulator now");
+    uint32_t begin=time_us_32();
+    bool stable=true;
+    while(time_us_32()-begin<20000000u && stdio_usb_connected()) {
+        if(gpio_get_all()&PROBE_BUS) { stable=false; break; }
+        busy_wait_us_32(1000);
+    }
+    bool completed=stable && time_us_32()-begin>=20000000u;
+    set_controls(1);
+    sio_hw->gpio_oe_clr=DATA_BITS;
+    set_controls(5);
+    set_controls(7);
+    puts("IDLELOW released to HIGH");
+    return completed;
+}
+
+#define MASTER_NAME "CPAK-MASTER-IDLE"
+#else
+#define MASTER_NAME "CPAK-MASTER-3"
+#endif
+
 #include "bus_margin.h"
 #include "bus_calibration.h"
 int main(void) {
@@ -174,8 +221,16 @@ int main(void) {
             continue;
         }
         line[n]=0;
-        if(!bad && !strcmp(line,"ID")) printf("CPAK-MASTER-3 %s\n",id);
+        if(!bad && !strcmp(line,"ID")) printf(MASTER_NAME " %s\n",id);
         else if(!bad && !strcmp(line,"BOOTSEL")) reset_usb_boot(0,0);
+#ifdef CPAK_FIXTURE_IDLE
+        else if(!bad && (!strcmp(line,"READPAK") || !strcmp(line,"IDLELOW"))) {
+            bool ok=clock_get_hz(clk_sys)==125000000 && start();
+            if(ok) ok=!strcmp(line,"READPAK") ? read_pak() : hold_idle_low();
+            idle();
+            printf("DONE %s %s\n",line,ok?"PASS":"FAIL");
+        }
+#endif
         else if(!bad && (!strcmp(line,"CAL") || !strcmp(line,"STRESS") || !strcmp(line,"WIDTH") || !strcmp(line,"TURN") ||
                  !strcmp(line,"SLOW") || !strcmp(line,"MID") ||
                  !strcmp(line,"FAST") || !strcmp(line,"OBS") || !strcmp(line,"REPLAY"))) {

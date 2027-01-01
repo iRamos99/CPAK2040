@@ -83,7 +83,7 @@ if len(sys.argv) > 1:
     raw = elf.read_bytes()
     uf2 = elf.with_suffix(".uf2").read_bytes()
     limit = 0x10000000 + reserved if "v02" in elf.name else LIMIT
-    if any(tag in elf.name for tag in ("phase5a2-trace", "phase5a3-prompt", "phase5b-bench", "phase5b1-link", "phase5b2-master", "phase5b3-master", "phase5b4-master", "phase5c1-volatile")):
+    if any(tag in elf.name for tag in ("phase5a2-trace", "phase5a3-prompt", "phase5b-bench", "phase5b1-link", "phase5b2-master", "phase5b3-master", "phase5b4-master", "fixture-idle-master", "phase5c1-volatile")):
         limit = 0x10060000
     console_build = any(tag in elf.name for tag in ("phase5c4-console45", "phase5c5-live45", "phase5c5b-watch45", "phase5c5c-idle45", "phase5c7-clone-c1", "phase5c7c-clone-c1", "phase5c7e-clone-c1"))
     console_build |= elf.stem == "CPAK2040-1.0-rc1"
