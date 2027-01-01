@@ -3,3 +3,4 @@ artifacts/
 /dist/
 /debug.log
 __pycache__/
+/docs/
