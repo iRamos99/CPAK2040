@@ -125,6 +125,15 @@ bool selection_load(ConfigIO io, const Configuration *active, unsigned *first) {
     return true;
 }
 
+// Console writes must never use the navigation fallback on invalid metadata.
+bool selection_verified(ConfigIO io, const Configuration *active, unsigned *first) {
+    if (!selection_load(io,active,first)) return false;
+    uint8_t page[CONFIG_PAGE];
+    encode_page(page,active,*first);
+    const uint8_t *stored=io.read(SELECTION_BASE);
+    return stored && !memcmp(page,stored,sizeof page);
+}
+
 bool selection_save(ConfigIO io, const Configuration *active, unsigned first) {
     PackSpan owner;
     if (!config_current(io, active) ||

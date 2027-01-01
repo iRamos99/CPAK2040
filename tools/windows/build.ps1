@@ -11,7 +11,7 @@ if ($V02) {
         'tools\windows\LocalPicker.cs','tools\windows\Journal.cs','tools\windows\Maintenance.cs','tools\windows\Unified.cs','tools\windows\PushPreview.cs','tools\windows\BatchSender.cs','tools\windows\MaintenanceWindow.cs','tools\windows\Session.cs','tools\windows\Project.cs','tools\windows\History.cs')
 }
 if ($Studio) {
-    $defines += @('/resource:artifacts\CPAK2040-v02-PROVISION-45-div4.uf2,provision.uf2','/resource:artifacts\CPAK2040-v02-45-phase4.6-div4-dev.uf2,runtime.uf2')
+    $defines += @('/resource:.build\rc1-PROVISION\CPAK2040-v02-PROVISION-45.uf2,provision.uf2','/resource:.build\rc1-RELEASE\CPAK2040-1.0-rc1.uf2,runtime.uf2')
     $offline += @('tools\windows\PicoGuide.cs','tools\windows\PicoSetup.cs','tools\windows\SetupFirmware.cs')
     $wpf = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
     $defines += @('/define:CPAK_STUDIO',"/lib:$wpf",'/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,WindowsFormsIntegration.dll,System.Xaml.dll','/resource:tools\windows\Studio.xaml,Studio.xaml')
@@ -35,12 +35,25 @@ try {
             if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
             & .\.build\StudioTests.exe
             if ($LASTEXITCODE) { throw 'Workspace tests failed' }
-            $suffix += '-phase4.9.1-dev'
+            $suffix = '-1.0-rc1'
         }
         elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }
-    & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:artifacts\CPAK2040-Pack-Manager$suffix.exe" tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
+    $output = "artifacts\CPAK2040-Pack-Manager$suffix.exe"
+    if ($Studio) { $output = ".build\CPAK2040-Pack-Manager$suffix.exe" }
+    & $compiler @defines /nologo /warnaserror /target:winexe /optimize "/out:$output" tools\windows\PakFiles.cs tools\windows\PakManager.cs @offline
     if ($LASTEXITCODE) { throw 'Pack Manager compilation failed' }
+    if ($Studio) {
+        $app = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path $output).Path))
+        $image = $app.GetType('SetupFirmware').GetMethod('Image', [Reflection.BindingFlags]'Static,NonPublic')
+        foreach ($runtime in $false,$true) {
+            $bytes = $image.Invoke($null, [object[]]@($runtime))
+            Write-Output "PASS final executable setup resource runtime=$runtime bytes=$($bytes.Length)"
+        }
+        New-Item -ItemType Directory -Force dist | Out-Null
+        Copy-Item -LiteralPath $output -Destination dist
+        Get-FileHash "dist\CPAK2040-Pack-Manager$suffix.exe" | Format-List
+    }
 } finally {
     Pop-Location
 }

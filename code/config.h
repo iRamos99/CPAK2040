@@ -22,4 +22,5 @@ ConfigStatus config_load(ConfigIO io, unsigned max_span, Configuration *out);
 bool config_provision(ConfigIO io, const Configuration *approved);
 bool config_current(ConfigIO io, const Configuration *active);
 bool selection_load(ConfigIO io, const Configuration *active, unsigned *first);
+bool selection_verified(ConfigIO io, const Configuration *active, unsigned *first);
 bool selection_save(ConfigIO io, const Configuration *active, unsigned first);

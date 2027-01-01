@@ -2,18 +2,13 @@
 
 [Specification](README.md) · [40-bank baseline results](../test-results.md)
 
-**Phase 1 PASS** — [host results and reproduction](phase-1-results.md).
-**Phase 2 PASS** — [navigation, metadata and recovery tests](phase-2-results.md).
-**Phase 3 PASS** — [standalone results and Phase 3.1 Windows Event 51 retest](phase-3.md).
-**Phases 4 and 4.1 host checks PASS** - [offline tools and tests](phase-4.md).
-**Phase 4.2 host checks PASS** - [dual-pane Pack Manager plan and acceptance](phase-4-2.md).
-**Phase 4.3 host checks PASS** - [projects, editing sessions and revision history](phase-4-3.md).
-**[4.4A](phase-4-4.md)** passed standalone capture and identity checks. [4.4B experimental HID](phase-4-4B.md) passed host simulation. Read-only USB bench checks passed. Single-pack cold-start verification and interactive ten-pack deployment passed.
-**[4.5 workspace](phase-4-5.md)** passed offscreen Windows tests. Interactive desktop and device checks remain open.
-**[4.6 unified USB](phase-4-6.md)** closed for standalone development on `pack-manager`. Host regressions and standalone checks passed for read-only access, safe eject, automatic and manual reconnect, single-pack and multi-pack pushes with cold-start retention, and file-in-use refusals. Physical interrupted-write recovery and full 45-pack deployment remain deferred. Phase 5 requires an assembled board.
-Phases 5–6 are **NOT RUN**. Use the existing standalone firmware and Pack Manager as the
-regression baseline. Keep their build artifacts separate from v0.2 builds.
-No device operation, release or push is part of Phases 1–2.
+[Current handoff](../handoff.md) · [Release build](../release.md) · [User guide](../pack-manager.md)
+
+Phases 1–4 delivered standard geometry, navigation, USB and Pack Manager.
+Phase 5 validated standard console saves on development hardware. RC1
+hardware acceptance remains open. Phase 6 is next. Earlier phase notes
+below record the state at each milestone. Historical artifact paths
+now refer to the local ignored archive under `artifacts/archive-pre-1.0/`.
 
 ## 1. Geometry and layout model — host only
 
@@ -118,6 +113,100 @@ explicit transfer approval, a verified backup project, optional formatting
 and the offline LED guide. Fresh-board validation remains open.
 
 ## 5. Standard N64 bus and save integrity — assembled board required
+
+[Phase 5A bench results](phase-5a.md) record continuity passes on both
+assemblies and Quake II recognition with the Nintendo Pak. Bus timing
+measurements remain open.
+
+The [5A.2 passive recorder](phase-5a2-recorder.md) captured Quake II startup.
+The [5A.3 prompt recorder](phase-5a3.md) captured a selected Repair write.
+The [5B volatile SRAM candidate](phase-5b.md) passed host replay.
+Use the [5B.1 two-Pico wiring test](phase-5b1.md) before active fixture tests.
+Track the [5B.2 SRAM sweeps and timing observations](phase-5b2.md) separately.
+The [5B.3 fixture stress and timing tests](phase-5b3.md) passed at 984 ns
+and identified narrower pulse failures and a turnaround limit.
+The [5B.4 calibration](phase-5b4.md) reproduced the 768 ns D0 failure
+with the emulator deselected. Keep the 1016 ns fixture check.
+Independent electrical timing validation remains open.
+The [5C.1 volatile activity build](phase-5c1.md) passed host checks,
+Quake II prompt replay and two-Pico memory regression. The 768 ns
+turnaround check still stops before writing.
+The [5C.2 Quake II trial](phase-5c2.md) passed recognition, creation,
+update and both loads on the assembled original in one powered session.
+Deletion restored all 123 free pages. The recreated save cleared on
+cold start as expected. Phase 5C.2 functional testing is complete.
+The [5C.3 isolated persistence build](phase-5c3.md) passed host tests
+and USB preflight on the assembled original. The three-page Quake II
+note survived a cold start. Automatic and manual loads passed, and USB
+status confirmed a valid image. Overwrite and deletion each survived a
+separate cold start. Phase 5C.3 single-Pak functional testing is complete.
+The [5C.4 console and USB build](phase-5c4.md) passed host checks and
+physical USB readback. All 45 packs and selection matched the pre-probe
+backup. Quake II save and cold load passed on F01P01. Pack Manager's
+parser confirmed the three-page note and every byte outside F01P01
+remained unchanged. [5C.5 live navigation](phase-5c5.md) passed host
+checks. The tester reported that console switching failed. Investigate
+bus idle qualification. [5C.5B diagnostics](phase-5c5b.md) passed host
+checks and USB readback. The one-tap report confirmed a stalled offer
+with only all-low control samples. A later run switched after about
+30 seconds near the Rumble Pak prompt and retained F03P01 on reboot.
+[5C.5C stable all-low qualification](phase-5c5c.md) passed host tests
+and two Quake II menu switches. USB confirmed F03P04 with all 45 Paks
+unchanged. Quake II save isolation passed on F03P04 and F03P05 with a
+reboot between saves. Quake II loaded Stereo OFF after live cross-folder
+navigation to F03P04. Same-session saving to F03P05 and cold retention
+passed. Only three bytes in that Pak changed. Electrical timing,
+physical recovery and rollback remain open.
+
+### 5C.6 multi-game compatibility on 5C.5C
+
+PASS tester reported saves, loads, power cycles and reading the note list
+from multiple Start-at-boot Pak managers. PASS USB on E66540F0A3599F2B.
+Two full reads agreed with CRC32 7781BCC6. All 45 MPK views matched flash.
+Only F03P05 changed against the 0E0D40D9 capture. Its original Quake II
+payload was unchanged. Both allocation copies and their checksum passed.
+Six disjoint chains occupy 65 pages with 58 free and no orphan pages.
+Capture saved locally as `.build/5c6-games-7781bcc6.bin`.
+
+| Game | Note ID | Pages |
+| --- | --- | ---: |
+| Quake II | NQ2E52 | 3 |
+| Turok Dinosaur Hunter | NTUE51 | 16 |
+| Extreme-G | NEGE51 | 9 |
+| Gauntlet Legends | NGXE5D | 4 |
+| Tony Hawk's Pro Skater 2 | NTQE52 | 27 |
+| Wipeout 64 | NWPE5D | 6 |
+
+The TUROK LVL 1 note matches the original Turok per the
+[cartridge code list](https://gameverifying.com/wiki/cart-based-systems/n64).
+Turok 2 (NT2E) remains unconfirmed. Same-session switching in the five
+additional titles was not reported.
+
+### 5C.7 assembled clone
+
+[Clone C1](phase-5c7.md) passed host tests, firmware transfer and USB
+readback with F01P02 selected and all 45 Paks unchanged.
+First console startup failed with a repair prompt and no LED. Normal
+USB startup was intermittent. Console testing paused for diagnosis.
+5C.7A USB-only diagnostics passed four serial reports at 125 MHz.
+Five USB cold starts also passed by LED observation. The cause of the
+intermittent 5C.7 failure remains open.
+5C.7B passed host checks, initial USB readback and five USB cold starts
+by LED observation at 250 MHz with 31.25 MHz steady flash. Full firmware
+5C.7C passed initial USB startup and readback at these clocks but only
+2/5 USB cold starts succeeded. Repeat readback passed. Console testing
+resumed with 5C.7E. Reversed fixture benchmarks remain pending.
+5C.7D archived Test A passed 10/10 USB cold starts and two full reads
+on C1. 5C.7E adds a 650 ms pre-clock delay to the full firmware.
+Host tests and transfer passed. USB startup failed on attempt six with
+the first cable and passed 10/10 with a replacement. Both flash reads
+and all 45 MPKs passed. Quake II detected C1 and saved and loaded.
+USB confirmed three-page notes on F01P02 and F01P03 with 43 other
+Paks unchanged. Tester confirmed live switching and cold loads across
+three games. PASS Pak isolation on 5C.7E. The tester confirmed the
+F01P03 THPS2 save was intentional. Only F01P03, F01P04 and F01P09
+changed in the second run. C1 remains experimental due to mixed USB
+startup results. The original non-W Pico remains recommended.
 
 Measure the original GPIO loop and address/control signals before enabling
 a replacement. Confirm connector pin 19 to GPIO26 continuity and observe

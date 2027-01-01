@@ -10,11 +10,9 @@
 #include "bsp/board.h"
 #include "tusb_config.h"
 
-// Standalone development target. Core 1 stays parked in ROM.
+// Shared USB and BOOTSEL helpers. The legacy standalone entry point
+// keeps core 1 parked. For current console startup see board45.c.
 // See docs/upstream-bus.c.txt for the original GPIO loop and pin map.
-#ifndef CPAK_V02
-#include "session.h"
-#endif
 #include "volume.h"
 #include "tusb.h"
 #ifdef CPAK_V02
@@ -29,39 +27,9 @@ char usb_serial[22]="CPAK";
 #define LED_INT 25
 #define FLASH_CS_PIN 1
 static Volume usb;
-#ifndef CPAK_V02
-_Static_assert(PICO_FLASH_SIZE_BYTES == FLASH_BYTES &&
-               FLASH_SECTOR_SIZE == SECTOR && FLASH_PAGE_SIZE == PAGE_BYTES,
-               "original 2 MiB Pico required");
 
-static Session session;
-static Led led;
-static bool fault;
 
-const uint8_t *flash_at(uint32_t offset) {
-    return (const uint8_t *)(XIP_BASE + offset);
-}
-
-static bool program(uint32_t offset, const uint8_t *data, unsigned size) {
-    gpio_put(LED_INT,true);
-    uint32_t ints = save_and_disable_interrupts();
-    flash_range_erase(offset, size == PAGE_BYTES ? SECTOR : PAK_SIZE);
-    flash_range_program(offset, data, size);
-    restore_interrupts(ints);
-    bool ok = memcmp(flash_at(offset),data,size) == 0;
-    fault = !ok;
-    gpio_put(LED_INT,fault);
-    return ok;
-}
-
-bool store_bank(unsigned bank, const uint8_t *image) {
-    uint32_t offset;
-    return bank_offset(bank,&offset) && program(offset,image,PAK_SIZE);
-}
-#endif
-
-// Very funny function to get the state of the bootsel button.
-// Needs to be in RAM.
+// BOOTSEL shares flash CS. Run entirely from SRAM with interrupts masked.
 uint32_t __no_inline_not_in_flash_func( getBootSelButton() ) {
   // Not interrupt-safe.
   uint32_t ints = save_and_disable_interrupts();
@@ -165,41 +133,3 @@ void enter_usb(Action mode, unsigned target) {
         }
     }
 }
-
-#ifndef CPAK_V02
-int main(void) {
-    set_sys_clock_khz(250000, true);
-    gpio_init(LED_INT);
-    gpio_set_dir(LED_INT, GPIO_OUT);
-    fault = !start_session(&session,flash_at);
-    Selection *choice = &session.choice;
-    indicate(&led, choice->bank, NONE, millis_now());
-    Button button = {0};
-    while (true) {
-        if (fault || session.overflow) {
-            gpio_put(LED_INT,true);
-            continue;
-        }
-        bool down = getBootSelButton();
-        uint32_t now = millis_now();
-        Action a = sample(&button,down,now);
-        if (a) request(&session,a);
-        Action completed = advance(&session,now,flash_at);
-        if (completed == BACKUP || completed == RESTORE) {
-            enter_usb(completed,choice->bank);
-            fault = true;
-        }
-        else if (completed) indicate(&led,choice->bank,completed,now);
-        // Avoid interrupting an observed press with a metadata erase.
-        if (!down && !button.down && !button.count && due(choice,now)) {
-            uint8_t page[PAGE_BYTES];
-            encode(page,choice->bank);
-            if (program(META,page,sizeof page)) choice->saved = choice->bank;
-        }
-        // Retire completed patterns before the millisecond counter wraps.
-        if (now - led.start > 2 * SLOW * FOLDERS + SLOW + 2 * FAST * PACKS_PER_FOLDER)
-            led = (Led){0};
-        gpio_put(LED_INT,light(&led,fault || session.dirty,now));
-    }
-}
-#endif

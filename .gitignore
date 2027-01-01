@@ -1,3 +1,5 @@
 .build/
 artifacts/
+/dist/
+/debug.log
 __pycache__/

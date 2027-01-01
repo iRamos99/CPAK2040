@@ -1,4 +1,4 @@
-// Original Pico, standalone USB only. Core 1 stays parked.
+// Original Pico. Core 1 stays parked for all USB operations.
 #include "pico/stdlib.h"
 #include "hardware/flash.h"
 #include "hardware/sync.h"
@@ -10,7 +10,13 @@
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
 #endif
+#ifdef CPAK_CONSOLE45
+#include "console45.h"
+#include "pico/unique_id.h"
+#define STORAGE_LIMIT 0x40000
+#else
 #define STORAGE_LIMIT SCRATCH
+#endif
 #else
 #define STORAGE_LIMIT LAYOUT_BASE
 #endif
@@ -37,6 +43,17 @@ static bool program(uint32_t offset, const uint8_t *data, unsigned size) {
     return ok;
 }
 
+#ifdef CPAK_LIVE45
+static bool console_selection(uint32_t offset,const uint8_t *page) {
+    if(offset!=SELECTION_BASE || gpio_get(PICO_VBUS_PIN)) return false;
+    // Core 0 already has interrupts disabled. Keep the save LED under
+    // scheduler control so metadata writes cannot truncate a busy signal.
+    flash_range_erase(offset,LAYOUT_SECTOR);
+    flash_range_program(offset,page,CONFIG_PAGE);
+    return !memcmp((const void *)(XIP_BASE+offset),page,CONFIG_PAGE);
+}
+#endif
+
 static bool replace_page(uint32_t offset, const uint8_t *page) {
 #ifdef CPAK_PROVISION
     if (offset != LAYOUT_BASE && offset != LAYOUT_BASE + LAYOUT_SECTOR) return false;
@@ -53,7 +70,9 @@ extern void enter_usb(Action mode, unsigned target);
 extern Volume *usb_volume(void);
 
 static Navigation nav;
+#ifndef CPAK_CONSOLE45
 static uint8_t images[2][UNIT_BYTES];
+#endif
 static bool flash_fault;
 
 const uint8_t *flash_at(uint32_t offset) {
@@ -67,7 +86,7 @@ static bool load(uint32_t offset, uint8_t *image, uint32_t size) {
     return true;
 }
 
-// No console save path is enabled in this standalone build.
+// USB navigation never owns console saves.
 static bool reject_store(uint32_t offset, const uint8_t *image, uint32_t size) {
     (void)offset; (void)image; (void)size;
     return false;
@@ -82,6 +101,10 @@ bool store_bank(unsigned bank, const uint8_t *image) {
 }
 
 static void run(void) {
+#ifdef CPAK_CONSOLE45
+    uint8_t *images[2];
+    console_usb_buffers(images);
+#endif
     NavigationIO io = {{read_page,replace_page},load,reject_store};
     if (!nav_start(&nav,io,1,images[0],images[1],UNIT_BYTES,millis_now()) ||
         nav.config.generation != STANDARD_GENERATION) return;
@@ -122,6 +145,10 @@ static void run(void) {
 #endif
 
 int main(void) {
+#ifdef CPAK_C1_DELAY
+    // Match 5C.7B's pre-clock interval without changing the selection LED.
+    busy_wait_us_32(650000u);
+#endif
     set_sys_clock_khz(250000,true);
     gpio_init(LED_PIN);
     gpio_set_dir(LED_PIN,GPIO_OUT);
@@ -131,7 +158,41 @@ int main(void) {
         while (true) gpio_put(LED_PIN,(time_us_64()/500000) & 1);
     }
 #else
+#ifdef CPAK_CONSOLE45
+    gpio_init(PICO_VBUS_PIN);
+    gpio_disable_pulls(PICO_VBUS_PIN);
+#ifndef CPAK_RELEASE
+#ifdef CPAK_CLONE_C1
+    static const uint8_t expected[]={0x50,0x55,0x20,0x78,0xc0,0xc8,0x87,0x9c};
+#else
+    static const uint8_t expected[]={0xe6,0x65,0x40,0xf0,0xa3,0x59,0x9f,0x2b};
+#endif
+#endif
+    pico_unique_board_id_t id;
+    pico_get_unique_board_id(&id);
+#ifdef CPAK_RELEASE
+    // Production boards have distinct flash IDs. Reject the same invalid
+    // identities as USB capture. Console storage checks still apply.
+    _Static_assert(sizeof id.id==8,"Expected an eight-byte flash ID");
+    const bool accepted=memcmp(id.id,(const uint8_t[8]){0},8) &&
+                        memcmp(id.id,"\xff\xff\xff\xff\xff\xff\xff\xff",8);
+#else
+    const bool accepted=!memcmp(id.id,expected,sizeof expected);
+#endif
+    if(accepted) {
+        if(!gpio_get(PICO_VBUS_PIN)) {
+#ifdef CPAK_LIVE45
+            console_run((ConfigIO){read_page,console_selection});
+#else
+            console_run((ConfigIO){read_page,NULL});
+#endif
+        }
+        else if(console_clean((const uint8_t *)XIP_BASE)) run();
+    }
+    for(;;) gpio_put(LED_PIN,(time_us_32()>>17)&1);
+#else
     run();
+#endif
 #endif
     gpio_put(LED_PIN,true);
     while (true) tight_loop_contents();

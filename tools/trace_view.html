@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>CPAK2040 • Bus trace</title>
+<style>
+body{margin:4vw;background:#0d1219;color:#e5efff;font:16px system-ui}
+button,select,canvas{background:#141e29;color:inherit;border:1px solid #35475b;border-radius:6px;padding:9px}
+canvas{width:100%;padding:0;cursor:crosshair;margin:18px 0}input{width:100%}
+p{color:#a7bed8}output{color:#ffd478}
+</style>
+<h2>CPAK2040　 /　 Passive bus capture</h2>
+<select id="win" aria-label="Window"></select>
+<button onclick="zoom(.5)">＋ Zoom</button> <button onclick="zoom(2)">− Zoom</button>
+<button onclick="reset()">Fit</button> <button onclick="focusEdge()">Trigger</button>
+<p>Independent windows · 8 ns nominal samples · Click two points to measure time. Drag the slider to pan.</p>
+<canvas id="plot" width="1400" height="405"></canvas>
+<input id="pan" type="range" min="0" aria-label="Pan"><p><output id="info"></output></p>
+<script>
+const data=/*DATA*/, ctx=plot.getContext('2d'), left=115, width=1260
+let s,edge,n,marks=[]
+for(const key in data)win.add(new Option(key,key))
+function reset(){[s,edge]=data[win.value];marks=[];n=s.length;move(0)}
+function move(a){pan.max=s.length-n;pan.value=Math.round(a);draw()}
+function zoom(k){let mid=+pan.value+n/2;n=Math.min(s.length,Math.max(16,Math.round(n*k)));move(mid-n/2)}
+function focusEdge(){n=512;move(edge/8-256)}
+function draw(){
+ const a=+pan.value,x=i=>left+(i-a)*width/n
+ ctx.clearRect(0,0,1400,405);ctx.font='16px monospace'
+ function line(x,y,u,v,c){ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()}
+ for(let j=0;j<=8;j++){
+ let i=a+Math.round(n*j/8);line(x(i),40,x(i),390,'#2b3949')
+ ctx.fillStyle='#bcd2ed';ctx.fillText(i*8+' ns',x(i)-32,26)}
+ ;['GP26','/OE','/WE','Address','Data pins'].forEach((label,j)=>{
+ const y=80+j*68,c=['#c6a1ff','#65c2ff','#60e5bc','#f3c880','#ffc0cb'][j]
+ ctx.fillStyle=c;ctx.fillText(label,12,y+6)
+ for(let i=a,k;i<a+n;i=k){
+ const value=t=>j<3?s[t]>>(26+j)&1:j===3?s[t]&32767:s[t]>>15&255
+ let v=value(i);k=i+1;while(k<a+n&&value(k)===v)k++
+ if(j<3){let b=y+(v?-16:16);line(x(i),b,x(k),b,c);if(i>a)line(x(i),y-16,x(i),y+16,c)}
+ else{ctx.strokeStyle=c;ctx.strokeRect(x(i),y-17,x(k)-x(i),34)
+ if(x(k)-x(i)>56)ctx.fillText(v.toString(16).toUpperCase().padStart(j===3?4:2,'0'),x(i)+6,y+5)}
+ }})
+ for(let i of [edge/8,...marks])if(i>=a&&i<a+n)line(x(i),40,x(i),390,i===edge/8?'#ff7272':'#ffe675')
+ info.textContent='Trigger reference '+edge+' ns   |   '+marks.map(i=>i*8+' ns').join(' → ')+(marks.length===2?'   Δ '+Math.abs(marks[1]-marks[0])*8+' ns':'')
+}
+plot.onclick=e=>{let i=Math.floor((e.offsetX*1400/plot.clientWidth-left)*n/width)
+ if(i>=0&&i<n){if(marks.length===2)marks=[];marks.push(i+ +pan.value);draw()}}
+pan.oninput=draw;win.onchange=reset;reset()
+</script>

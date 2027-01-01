@@ -1,23 +1,14 @@
 # CPAK2040 v0.2 — Configurable Controller Paks
 
-[Phase 4.6 unified USB](phase-4-6.md) passed standalone bench testing with 45 standard packs. For older firmware see the [4.4B gesture and setup guide](new-pico-4-4B.md).
-
-**[Set up a new Pico with 45 Controller Paks](new-pico.md)**
-
-[Phase 4.3 Pack Manager](phase-4-3.md) supports local projects, multi-folder edits and revision history.
-
-**Status — Phase 3 standalone acceptance passed. Four Phase 3.1 restores passed without Event 51.** Read
-the [first-use procedure and measurements](phase-3.md) before flashing.
-See the [layout tests](phase-1-results.md)
-and [navigation and persistence results](phase-2-results.md).
-The v0.2 target accepts only 45 independent 32 KiB packs. The [40-bank standalone build](../development.md)
-at `36d2fcc951c04d461fe7be1d44d01f62d2d7be03` is the tested starting point.
-Its [Windows USB results](../test-results.md) do not validate v0.2 or the N64 bus.
-See the [development phases](roadmap.md) for implementation and test gates.
+This is the internal layout specification for the [1.0 release candidate](../release.md).
+Read the [handoff](../handoff.md) for current results and the
+[Pack Manager guide](../pack-manager.md) for setup. The console runtime
+accepts 45 independent standard Paks. Expanded layouts remain offline.
+See the [roadmap](roadmap.md) for the Phase 6 gates.
 
 ## What the player gets
 
-Each of five folders has nine 32 KiB storage units. [Pack Manager 4.8](phase-4-8.md)
+Each of five folders has nine 32 KiB storage units. [Pack Manager](../pack-manager.md)
 can group the first eight into larger packs in offline projects. Firmware
 still uses nine independent images per folder. **P09 always remains a separate, writable
 32 KiB pack.** If a game has trouble with an expanded pack, four short clicks
@@ -98,19 +89,21 @@ These are engineering proposals for review during the relevant phase.
   frequently updated selection. Define interrupted-update recovery before
   enabling layout writes. Never guess ownership from erased-looking data.
 
-| Proposed 2 MiB flash offsets, end exclusive | Size | Purpose |
+| Standard console 2 MiB flash offsets, end exclusive | Size | Purpose |
 |---|---:|---|
-| 0x000000–0x095000 | 596 KiB | Maximum firmware region with these reservations |
+| 0x000000–0x040000 | 256 KiB | Firmware ceiling |
+| 0x040000–0x052000 | 72 KiB | Reserved isolated test copies |
+| 0x052000–0x05B000 | 36 KiB | Console recovery record and image |
+| 0x05B000–0x08B000 | 192 KiB | Reserved space including recorder |
+| 0x08B000–0x095000 | 40 KiB | USB scratch and two log sectors |
 | 0x095000–0x097000 | 8 KiB | Two independent layout sectors |
 | 0x097000–0x098000 | 4 KiB | Settled selection |
 | 0x098000–0x200000 | 1,440 KiB | 45 physical units |
 
-The ELF and padded UF2 must end at or before XIP address `0x10095000`
-with this map. Derive checks from shared geometry. These are calculated
-limits, not measured v0.2 build results.
+The RC build checks both the ELF and padded UF2 against XIP address
+`0x10040000`. See [console recovery](phase-5c4.md) and [USB recovery](phase-4-4B.md).
 
-**No migration project.** There is one development Pico. No legacy importer,
-in-place conversion or automatic slot remapping is required. Old selection
+**No automatic migration.** Old selection
 metadata falls inside the new storage region. Do not interpret old bytes
 as a valid new layout. Use a deliberate provisioning step for the test
 device after approval and verified backups. Never autoformat on startup.

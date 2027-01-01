@@ -159,7 +159,7 @@ internal sealed partial class Desk
                 Say("Set up a new Pico","Ink",22);
                 BoardDiagram();
                 Say("Use one original 2 MiB Raspberry Pi Pico (RP2040) and a USB data cable. Locate BOOTSEL beside the USB connector and the onboard LED.");
-                Say("Standalone development firmware only. Disconnect the N64 controller and all other Picos.","Warn");
+                Say("1.0 RC1 console firmware is pending hardware validation. Disconnect the controller and all other Picos before USB use.","Warn");
                 Say("For a used or unknown board, cancel and verify a backup before considering any firmware change.");
                 RequireConsent("This is a new Pico with no existing saves.");
                 status.Text="Two installations, each requiring your approval. No downloads needed.";
@@ -169,7 +169,7 @@ internal sealed partial class Desk
                 Say(runtime?"Install runtime firmware":"Initialize storage layout","Ink",22);
                 Say(runtime?"Reconnect the same Pico while holding BOOTSEL.":"Hold BOOTSEL while plugging the Pico into USB.");
                 Say("Release when RPI-RP2 appears. Cancel any Windows repair or format prompt.");
-                Say(runtime?"4.6 unified USB    /    45 standard packs":"Provisioning utility    /    45 physical units","Blue",16);
+                Say(runtime?"1.0 RC1    /    45 standard packs":"Provisioning utility    /    45 physical units","Blue",16);
                 Say("Keep USB connected during installation. The drive should disappear as the Pico restarts.","Warn");
                 RequireConsent(runtime?"This is the same Pico that completed initialization.":"I approve one-time provisioning of this new Pico.");
                 Label(next,runtime?"Install firmware":"Initialize Pico");
@@ -186,7 +186,7 @@ internal sealed partial class Desk
             case 4:
                 Say(resume?"Resume new Pico setup":"Connect to Pack Manager","Ink",22);
                 if(resume) {
-                    Say("For a new, unpaired Pico running the 62.5 MHz flash build. Keep CPAK46USB connected. This skips both firmware installations.");
+                    Say("For a new, unpaired Pico already running 1.0 RC1. Keep CPAK46USB connected. This skips both firmware installations.");
                     Say("For an existing device, use Manage device instead.","Warn");
                 } else {
                     Example("Example on repeat    /    F01P01 plays once at startup");
@@ -200,7 +200,7 @@ internal sealed partial class Desk
             case 5:
                 Say("Back up as a project","Ink",22);
                 Say("Pico "+card.Board+"    /    F01P01","Good",16);
-                Say("4.6 unified USB    /    62.5 MHz flash    /    3 reads matched");
+                Say("1.0 RC1    /    62.5 MHz flash    /    3 reads matched");
                 alias.Text="Pico "+card.Board.Substring(12);
                 projectName.Text=alias.Text;
                 foreach(var field in new[]{alias,projectName}) {
@@ -223,10 +223,11 @@ internal sealed partial class Desk
                 Label(next,"Format and save locally");
                 break;
             case 7:
-                Say("Pico setup complete","Good",22);
-                Say("Pico "+card.Board+"    /    4.6 unified USB");
+                Say("Project ready","Good",22);
+                Say("Pico "+card.Board+"    /    1.0 RC1");
                 Say("Project    /    "+desk.Backup.Project.Name);
                 Say("45 packs verified against the initial backup. Device selection F01P01.");
+                Say("After push and verification, eject and reconnect normally. Tap once to select P02, wait 5 seconds, then reconnect to confirm F01P02 before console use.","Warn");
                 Say(formatted?"45 packs formatted locally. Review the push to initialize the physical packs. Keep USB connected through verification.":"The physical packs remain blank. Use Format all unformatted packs from the project menu when ready.");
                 status.Text=formatted?"Local revision saved    /    Device write pending":"Backup complete    /    Formatting skipped";
                 Label(next,formatted?"Review push…":"Open project");

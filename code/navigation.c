@@ -62,10 +62,9 @@ bool nav_request(Navigation *n, Action a) {
     return true;
 }
 
-static bool target(Navigation *n, Action a, PackSpan *pack) {
-    const Layout *layout = &n->config.layout;
+bool nav_target(const Layout *layout,unsigned first,Action a,PackSpan *pack) {
     PackSpan current;
-    if (!layout_selection(layout, n->choice.bank, &current)) return false;
+    if (!layout_selection(layout, first, &current)) return false;
     unsigned folder = current.folder, next = 0;
     switch (a) {
     case NEXT:
@@ -134,7 +133,7 @@ Action nav_poll(Navigation *n, bool raw, uint32_t now) {
         n->usb = a;
     } else {
         PackSpan pack;
-        if (!target(n, a, &pack)) return NONE;
+        if (!nav_target(&n->config.layout,n->choice.bank,a,&pack)) return NONE;
         if (pack.first != n->choice.bank) {
             n->busy = true;
             bool loaded = load_pack(n, &pack, n->spare);

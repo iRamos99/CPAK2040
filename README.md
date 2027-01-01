@@ -1,121 +1,25 @@
 # CPAK2040
 
-**[Phase 4.6 unified USB](docs/v0.2/phase-4-6.md)** passed standalone testing on the original Pico. After startup, hold BOOTSEL until the blink at two seconds and release. Copy saves from the read-only CPAK46USB drive or use Pack Manager 4.6.0 for confirmed writes. Keep the Pico disconnected from the controller. N64 bus validation remains open.
+A battery-free Nintendo 64 Controller Pak built around the original non-W Raspberry Pi Pico, with a Windows app for organizing saves. Five folders hold nine independent 32 KiB Paks each. Use BOOTSEL to switch Paks and the LED to confirm the selection.
 
-**[Pack Manager 4.8 development build](docs/v0.2/phase-4-8.md)** adds offline 64 and 96 KiB project layouts, whole-note splits and staged consolidation. Try it on a clone. Expanded projects cannot be deployed to the Pico. Standard projects retain the [4.7 device workflow](docs/v0.2/phase-4-7.md).
+**1.0 RC1 is for testing.** The standard console firmware passed game tests on a board-specific development build. The new general-purpose runtime and bundled setup still need hardware acceptance. Extended layouts work offline only. Use disposable saves during validation.
 
-**[Set up a new Pico with 45 Controller Paks](docs/v0.2/new-pico.md)**
+**Disconnect the board from the controller before connecting USB. Never remove power while the save LED is solid.** A save waits for five quiet seconds before flash programming and verification.
 
-[Phase 4.5 desktop workspace](docs/v0.2/phase-4-5.md) adds a WPF pack matrix and dual inspectors. Build with `./tools/windows/build.ps1 -Studio`.
+## Start here
 
-[Phase 4.4B experimental HID deployment](docs/v0.2/phase-4-4B.md) has passed host simulation. Single-pack and ten-pack HID deployments passed verification.
+- [Pack Manager guide](docs/pack-manager.md) covers setup, navigation, projects, note transfers, backup, push, recovery and eject.
+- [Build and verify RC1](docs/release.md) from source. The Windows build produces `dist/CPAK2040-Pack-Manager-1.0-rc1.exe` with both UF2s embedded. Generated binaries are ignored by Git.
+- [Project handoff](docs/handoff.md) summarizes test evidence, known limitations and the next experiments. [Technical specification](docs/v0.2/README.md) and [roadmap](docs/v0.2/roadmap.md) retain the internal v0.2 layout name.
 
-[Phase 4.4A maintenance](docs/v0.2/phase-4-4.md) adds read-only whole-card capture, pairing, comparison and local pull.
+For a new board choose **Device → Set up a new Pico**. For an existing installation, enter USB mode after startup with a two-second hold and choose **Manage device → Backup as project**. Preserve the backup before changing firmware. Older layouts have no automatic migration.
 
-[Phase 4.3 Pack Manager](docs/v0.2/phase-4-3.md) supports local projects, multi-folder edits and revision history.
+## Hardware
 
-**v0.2 standalone development build** · [45-pack setup and tests](docs/v0.2/phase-3.md) · [Specification](docs/v0.2/README.md) · [Roadmap](docs/v0.2/roadmap.md)
+Use the original RP2040 Pico with 2 MiB flash and the CPAK2040 PCB. Order a 1.2 mm board with ENIG or hard gold contacts and a bevelled connector edge. See [Gerbers](gerber/), [PCB and schematic](pcb_src/) and [printable shell](stl/). Follow the PCB orientation labels. Avoid HASL on the edge connector. Clone results vary. Pico W and Pico 2 are unsupported.
 
-The separate v0.2 target provides 45 standard packs. Four short clicks
-select P09 in the current folder. First use requires explicit provisioning.
-Back up the 40-pack device before changing layouts. Both builds are for a
-standalone Pico only. Keep USB disconnected from the controller.
+## Credits and license
 
-> **40-bank standalone development build** for the original non-W Pico.
-> This build supports BOOTSEL navigation, LED identification, saved selection
-> and experimental USB transfers. It does **not** emulate the N64 bus yet.
-> Keep it disconnected from a controller. Read the [development guide](docs/development.md)
-> before flashing or migrating any saves. The stock USB backup aliases packs 9 and 10.
->
-> [Implementation plan](docs/implementation-plan.md) · [Test results](docs/test-results.md)
+This fork by Izay Ramos builds on [zwenergy/CPAK2040](https://github.com/zwenergy/CPAK2040), including the original hardware, shell, SRAM emulation and USB work. The upstream baseline here is `16c1cd8`. See the [project license](LICENSE). Build and use at your own risk.
 
-### Windows Pack Manager
-
-Open `artifacts/CPAK2040-Pack-Manager.exe` to save all 40 MPKs or restore one
-selected pack. See the [Windows instructions](docs/development.md#windows-pack-manager)
-to build or use it with the standalone Windows directory firmware.
-
-## Original ten-pack firmware (upstream documentation)
-An RP2040-based controller pak for the N64.
-
-## Overview
-The main idea of CPAK2040 is to a have a simple, cheap and easily DIY-able controller pak alternative for the N64 which is non-volatile (meaning not relying on a battery to keep the controller pak data like the original based on SRAM). 
-For this, a Raspberry Pi Pico board is used, as it is widely available, cheap and easy to solder even for beginners.
-
-A regular Raspberry Pi Pico board has a 2 MB Flash, whereas a single N64 controller pak has a capacity of 32 kB.
-The software running on the Pico to emulate the controller pak only takes up a fraction of the available Flash memory, hence quite many "virtual controller paks" can be stored in the Pico's Flash.
-By default, the CPAK2040 holds 10 "virtual controller paks", as a more efficient navigating method needs to implemented to better use a larger number of controller paks.
-
-**DO NOT CONNECT VIA USB WHEN PLUGGED IN A CONTROLLER!**
-
-## BOM
-Well, the BOM is short.
-You need the **PCB** and a **Raspberry Pi Pico board**. 
-**Don't use a Pi Pico W board**, use a regular one.
-
-## PCB
-The Gerber files to create the PCB can be found in the "gerber" folder.
-You need to order the PCB with **1.2 mm thickness**, **ENIG or hard gold** and **bevelled edges** at the connector.
-Using regular HASL is not recommended, as the PCB contacts quickly wear down, while solder may also rub onto the controller's connection pins.
-
-## Setting up the Pi Pico
-Hold down the BOOTSEL button, connect the Pi Pico via USB to your computer and drag'n'drop the .UF2 from the latest release onto the Pi Pico device.
-
-## Using the CPAK2040
-If you're using the CPAK2040 without the 3D printed case, make sure that you orientate the PCB correctly.
-It's noted on the PCB, which side should face the front of the controller ("controller cable side") and which to the back of the controller ("Z-trigger side").
-
-Initially, all virtual controller paks will be "corrupted", as they are not formatted as a controller pak data.
-Start a game using a controller pak and hold START during the startup, this will bring up the controller pak manager.
-Here, you can typically "repair" aka format the current virtual controller pak.
-
-### Storing behaviour
-The current controller pak's content is hold in the RP2040's SRAM.
-When a write the controller pak happens, the updated contents are stored into the Flash.
-In order to avoid unneccassary writes to the Flash, the Flash content is not directly updated, but a small timeout of some seconds is introduced, such that multiple writes can be combined into a single Flash rewrite.
-This is signaled using the Pico's LED.
-When then LED is on, this means that there is fresh data in the controller pak which is not written back to the Flash yet.
-**Do not unplug the controller pak, while the LED is on, or otherwise you risk losing the latest controller pak data or data corruption.**
-
-This delayed storing behaviour is done to reduce the number of Flash rewrites.
-The Flash has a limited number of writes of ca. 100,000 before it wears out.
-**This also means, that each "virtual controller pak" on the CPAK2040 has a lifetime of around 100,000 writes.**
-Realistically, this should be enough forever for most people I guess.
-If you save each day 10 times to the controller pak, you can do that for 27 years straight before you're getting close the 100,000 writes.
-
-### Changing Virtual Controller Pak
-To change the current virtual controller pak (VCP), shortly the BOOTSEL button down (<1 second).
-The CPAK2040 will jump to the next VCP, indicating the current index by flashing the LED.
-After the last VCP, the index will jump back to the first.
-The current VCP index is stored into the Flash after 2s not changing it, so also after unplugging the CPAK2040 it will remember the last VCP used.
-
-Note that many games will not reload the controller pak content, unless they sense that the controller pak is physically removed and plugged back in again.
-
-The simple "hold button to increase VCP index" is not ideal, especially with a larger number of VCPs.
-I am planning on adding a better navigating scheme.
-
-### Backup Controller Pak Data
-When plugging in the CPAK2040 via USB to a computer, the BOOTSEL button long (>2 seconds) and let go (**AFTER** plugging in via USB).
-This enables USB read mode, which registers the CPAK2040 as a mass storage device and all the controller paks can be copied off the device (this is implemented using TinyUSB).
-There is currently no way to manually exit the USB mode again, so the CPAK2040 needs to be unplugged before used again normally.
-
-### Writing Controller Pak Data
-This is currently still in **experimental mode**.
-
-**ALWAYS MAKE A BACKUP OF YOUR SAVE GAMES!**
-
-To enter USB write mode, hold the BOOTSEL button long (>2 seconds), let go shortly, then again hold it long (**AFTER** plugging in via USB).
-This enables USB write mode, which registers the CPAK2040 as a mass storage device.
-In this mode, only the current chosen VCP is visible and named "MEMPAK.MPK".
-**IMPORTANT: Wait 5 seconds after mounting the USB drive before continuing.**
-In order to replace this VCP, rename the memory pak file to be written to the CPAK2040 also to "MEMPAK.MPK" and copy it to the CPAK2040 drive (so it replaces the file on the drive).
-After writing, the CPAK2040 should automatically disconnect and restart, showing the current chosen VCP via the blinking LED.
-
-
-## Shell
-A first version of a 3D printable shell can be found in the STL folder.
-
-## Disclaimer
-**Use the files and/or schematics to build your own board at your own risk**.
-This board works fine for me, but it's a simple hobby project, so there is no liability for errors in the schematics and/or board files.
-**Use at your own risk**.
+Firmware uses [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) and [TinyUSB](https://github.com/hathach/tinyusb). The [Pico logic analyzer example](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser) informed diagnostics. Pack format references include [Mupen64Plus](https://github.com/mupen64plus/mupen64plus-core), [libdragon](https://github.com/DragonMinded/libdragon) and [libreultra](https://github.com/n64decomp/libreultra). See [format research](docs/v0.2/phase-4.md) and [expanded layouts](docs/v0.2/phase-4-8.md).

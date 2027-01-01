@@ -14,7 +14,7 @@ internal sealed partial class Desk
     internal ResourceDictionary DeviceTheme;
     internal Studio StartStudio()
     {
-        Text="CPAK2040    /    Pack Manager    4.9.1 dev";
+        Text="CPAK2040    /    Pack Manager    1.0 RC1";
         // Keep the original form as owner for native dialogs, close guards and journal recovery.
         Controls[0].Visible=false;
         GC.KeepAlive(browser.Handle);
@@ -318,7 +318,7 @@ internal sealed partial class Desk
         void Refresh()
         {
             var project=d.Backup==null?null:d.Backup.Project;
-            revision.Text=project==null?"CPAK2040    /    4.9.1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
+            revision.Text=project==null?"CPAK2040    /    1.0 RC1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
             summary.MaxWidth=360;
             summary.Text=d.Backup==null?"No project open":!d.Backup.Trusted?"Recovery only    "+d.Backup.Error:
                 (d.Backup.Expanded?"Offline only · "+d.Backup.Files.Count(f=>!f.Inactive)+" packs":"45 packs")+"     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";
