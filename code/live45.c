@@ -5,16 +5,23 @@ static bool metadata_ok(const Live45 *s) {
     Configuration cfg;
     unsigned saved;
     return !batch_pending(c->flash) && console_clean(c->flash) &&
-        config_load(c->config,1,&cfg)==MIRRORED &&
-        cfg.generation==STANDARD_GENERATION && config_current(c->config,&s->config) &&
+        config_load(c->config,CONSOLE_MAX_SPAN,&cfg)==MIRRORED &&
+#ifndef CPAK_CONSOLE_LAYOUT
+        cfg.generation==STANDARD_GENERATION &&
+#endif
+        config_current(c->config,&s->config) &&
         selection_verified(c->config,&cfg,&saved) && saved==s->choice.saved;
 }
 
 bool live_start(Live45 *s,Console45 *c,LivePak *active,LivePak *spare,uint32_t ms) {
     *s=(Live45){.store=c,.active=active,.spare=spare,.choice={c->bank,c->bank,ms}};
     PackSpan pack;
-    if(active==spare || config_load(c->config,1,&s->config)!=MIRRORED ||
+    if(active==spare || config_load(c->config,CONSOLE_MAX_SPAN,&s->config)!=MIRRORED ||
        !metadata_ok(s) || !layout_selection(&s->config.layout,c->bank,&pack)) return false;
+#ifdef CPAK_CONSOLE_LAYOUT
+    if(c->span!=pack.span || c->generation!=s->config.generation) return false;
+    active->span=pack.span;
+#endif
     active->sequence=0;
     indicate_logical(&s->led,pack.folder,pack.pack,NONE,ms);
     return true;
@@ -51,6 +58,9 @@ bool live_poll(Live45 *s,bool down,uint32_t ms,uint32_t us) {
         s->clock=(SaveClock){0};
         c->bank=s->choice.bank=s->target.first;
         c->offset=s->offset;
+#ifdef CPAK_CONSOLE_LAYOUT
+        c->span=s->target.span;
+#endif
         s->choice.changed=ms;
         confirm(s,ms);
     }
@@ -86,10 +96,17 @@ bool live_poll(Live45 *s,bool down,uint32_t ms,uint32_t us) {
         return true;
     }
     if(!released) return true;
-    if(!metadata_ok(s) || !layout_range(&s->config.layout,s->target.first,0,
-                                       UNIT_BYTES,&s->offset)) return false;
-    memcpy(s->spare->bytes,c->flash+s->offset,UNIT_BYTES);
-    if(memcmp(s->spare->bytes,c->flash+s->offset,UNIT_BYTES)) return false;
+#ifdef CPAK_CONSOLE_LAYOUT
+    const unsigned size=s->target.span*UNIT_BYTES;
+#else
+    const unsigned size=UNIT_BYTES;
+#endif
+    if(!metadata_ok(s) || !layout_range(&s->config.layout,s->target.first,0,size,&s->offset)) return false;
+    memcpy(s->spare->bytes,c->flash+s->offset,size);
+    if(memcmp(s->spare->bytes,c->flash+s->offset,size)) return false;
+#ifdef CPAK_CONSOLE_LAYOUT
+    s->spare->span=s->target.span;
+#endif
     s->spare->sequence=0;
     s->handoff.next=s->spare;
     s->handoff.expected=seq;

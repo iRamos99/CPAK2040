@@ -1,4 +1,4 @@
-// Included only by the standalone 5A.3 recorder.
+// Shared recorder BOOTSEL handling, with optional 5A.3 prompt capture.
 #include "hardware/structs/ioqspi.h"
 #include "prompt_logic.h"
 #define FLASH_CS_PIN 1
@@ -45,6 +45,7 @@ static void offer_rearm(const uint8_t *id) {
 }
 #endif
 
+#ifdef CPAK_PROMPT
 _Alignas(16384) static uint32_t ring[RING_WORDS];
 static bool stream(uint32_t *dest,bool selected) {
     PIO p=pio0;
@@ -111,3 +112,4 @@ static void prompt_session(void) {
         gpio_put(LED,false);
     }
 }
+#endif

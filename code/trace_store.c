@@ -42,8 +42,9 @@ bool trace_range(uint32_t offset, unsigned n) {
 }
 
 static bool header_ok(const TraceHeader *h, const uint8_t id[8]) {
-    return (!memcmp(h->magic,"CPAKTR01",8) || !memcmp(h->magic,"CPAKTR02",8)) && !memcmp(h->board,id,8) &&
-        h->hz==250000000 && h->cycles==2 && h->words==TRACE_WORDS &&
+    bool timing=((!memcmp(h->magic,"CPAKTR01",8) || !memcmp(h->magic,"CPAKTR02",8)) && h->cycles==2) ||
+                (!memcmp(h->magic,"CPAKTR03",8) && h->cycles==TRACE_BANK_CYCLES);
+    return timing && !memcmp(h->board,id,8) && h->hz==250000000 && h->words==TRACE_WORDS &&
         !(h->status[0]&~15u) && !(h->status[1]&~15u) &&
         (!h->status[0] || !h->status[1]) &&
         h->checksum==crc(h,TRACE_PAGE-4);
@@ -54,12 +55,19 @@ bool trace_save(const uint8_t *flash, Trace *t, const uint8_t id[8], TraceProgra
     if(!trace_empty(flash)) return false;
 #ifdef CPAK_PROMPT
     memcpy(h->magic,"CPAKTR02",8);
+#elif defined(CPAK_BANK_TRACE)
+    memcpy(h->magic,"CPAKTR03",8);
 #else
     memcpy(h->magic,"CPAKTR01",8);
 #endif
     memcpy(h->board,id,8);
     h->hz=250000000;
-    h->cycles=2;
+    h->cycles=
+#ifdef CPAK_BANK_TRACE
+        TRACE_BANK_CYCLES;
+#else
+        2;
+#endif
     h->words=TRACE_WORDS;
     memset(h->reserved,0,sizeof h->reserved);
     for(unsigned i=0;i<2;i++) {

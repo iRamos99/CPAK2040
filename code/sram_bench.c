@@ -3,6 +3,15 @@
 #include "pico/multicore.h"
 #include "hardware/sync.h"
 #include "sram_bench.h"
+#if defined(CPAK_BANK_BENCH) || defined(CPAK_CONSOLE_LAYOUT)
+#include "fixture_bank.h"
+#endif
+#ifdef CPAK_CONSOLE_LAYOUT
+#include "console_memory.h"
+ConsoleMemory console_memory;
+#define live console_memory.console[0]
+#define alternate console_memory.console[1]
+#endif
 
 enum { LED=25, VBUS=24 };
 _Static_assert(PICO_VBUS_PIN==VBUS && !(PROBE_BUS & ((1u<<LED)|(1u<<VBUS))),"Pico only");
@@ -21,43 +30,67 @@ static Watch45 watch;
 static uint32_t writes;
 #endif
 static Live45 session;
+#ifndef CPAK_CONSOLE_LAYOUT
 static LivePak alternate;
 static uint8_t *const snapshot=alternate.bytes;
+#endif
 extern uint32_t getBootSelButton(void);
 extern uint32_t millis_now(void);
 #else
-static uint8_t snapshot[RAM_BYTES] __attribute__((aligned(4)));
+static uint8_t snapshot[TEST_BYTES] __attribute__((aligned(4)));
 #endif
+#ifndef CPAK_CONSOLE_LAYOUT
 static LivePak live;
+#endif
 #define ram live.bytes
 #ifdef CPAK_SRAM_PERSIST
 static const uint8_t *const slots=(const uint8_t *)(XIP_BASE+TEST_BASE);
 static uint32_t generation;
 #else
 static Console45 console;
+#ifndef CPAK_CONSOLE_LAYOUT
 void console_usb_buffers(uint8_t *images[2]) {
     images[0]=live.bytes;
     images[1]=snapshot;
 }
+#endif
 _Static_assert((unsigned)RAM_BYTES==UNIT_BYTES && (unsigned)TEST_END==SAVE_META,"5C boundaries");
 
 static bool replace_console(uint32_t at,const uint8_t *src,unsigned size) {
     if(gpio_get(VBUS)) return false;
     if(at==SAVE_META) {
         if(size!=(src?CONFIG_PAGE:LAYOUT_SECTOR)) return false;
+#ifdef CPAK_CONSOLE_LAYOUT
+    } else {
+        if(size!=UNIT_BYTES) return false;
+        bool journal=false;
+        for(unsigned bank=0;bank<console.span;bank++)
+            if(at==console_journal_offset(bank)) journal=true;
+        if(!journal) {
+            if(!src || at<console.offset || at-console.offset>=console.span*UNIT_BYTES ||
+               at<UNIT_BASE || at>LAYOUT_FLASH_BYTES-UNIT_BYTES || at%UNIT_BYTES) return false;
+            flash_range_erase(at,UNIT_BYTES);
+        }
+#else
     } else if(at==SAVE_DATA) {
         if(size!=UNIT_BYTES) return false;
     } else {
         if(at!=console.offset || !src || size!=UNIT_BYTES ||
            at<UNIT_BASE || at>LAYOUT_FLASH_BYTES-UNIT_BYTES || at%UNIT_BYTES) return false;
         flash_range_erase(at,UNIT_BYTES);
+#endif
     }
     if(!src) flash_range_erase(at,size);
     else flash_range_program(at,src,size);
     return true; // Caller compares the full readback before advancing.
 }
 #endif
-_Static_assert(RESERVED_OFFSET==TEST_BASE && PICO_FLASH_SIZE_BYTES==0x200000 &&
+#ifdef CPAK_CONSOLE_LAYOUT
+_Static_assert(RESERVED_OFFSET==SAVE_EXTRA_1,"console layout firmware must precede its journal");
+#else
+_Static_assert(RESERVED_OFFSET==TEST_BASE,"firmware must precede the test reservation");
+#endif
+_Static_assert(PICO_FLASH_SIZE_BYTES==0x200000 &&
                FLASH_SECTOR_SIZE==META_BYTES && FLASH_PAGE_SIZE==sizeof(TestHeader),
                "unexpected flash geometry");
 
@@ -81,8 +114,8 @@ static bool store_slot(unsigned slot,const TestHeader *header,const uint8_t *cop
     const uint8_t *dst=slots+slot*SLOT_BYTES;
     if(!erased(dst,SLOT_BYTES)) flash_range_erase(offset,SLOT_BYTES);
     if(!erased(dst,SLOT_BYTES)) return false;
-    flash_range_program(offset+META_BYTES,copy,RAM_BYTES);
-    if(memcmp(dst+META_BYTES,copy,RAM_BYTES)) return false;
+    flash_range_program(offset+META_BYTES,copy,TEST_BYTES);
+    if(memcmp(dst+META_BYTES,copy,TEST_BYTES)) return false;
     flash_range_program(offset,(const uint8_t *)header,sizeof *header);
     return !memcmp(dst,header,sizeof *header);
 }
@@ -93,7 +126,8 @@ static void restore_test(void) {
     pico_get_unique_board_id(&id);
     if(sizeof id.id!=sizeof expected || memcmp(id.id,expected,sizeof expected) ||
        !scan_slots(slots,&generation)) fault();
-    if(generation) memcpy(ram,slots+((generation-1)&1)*SLOT_BYTES+META_BYTES,RAM_BYTES);
+    if(generation) memcpy(ram,slots+((generation-1)&1)*SLOT_BYTES+META_BYTES,TEST_BYTES);
+    else bench_init_image(ram,TEST_BANKS);
 }
 
 #endif
@@ -136,6 +170,8 @@ static void save_loop(void) {
     }
 #endif
 }
+#elif defined(CPAK_BANK_BENCH)
+static uint8_t fixture_banks[2][RAM_BYTES];
 #else
 static uint8_t ram[RAM_BYTES];
 #endif
@@ -146,6 +182,17 @@ static void __no_inline_not_in_flash_func(serve)(void) {
 #ifdef CPAK_LIVE45
     LivePak *active=&live;
     unsigned idle=0;
+#ifdef CPAK_CONSOLE_LAYOUT
+    FixtureBankCommand command={0};
+    unsigned bank_offset=0;
+#endif
+#elif defined(CPAK_BANK_BENCH)
+    FixtureBankCommand command={0};
+#ifdef CPAK_BANK_PERSIST
+    unsigned bank_offset=0;
+#else
+    uint8_t *ram=fixture_banks[0];
+#endif
 #endif
     for(;;) {
         uint32_t pins=sio_hw->gpio_in;
@@ -154,9 +201,21 @@ static void __no_inline_not_in_flash_func(serve)(void) {
             // Preload while high impedance, recheck immediately before driving.
 #ifdef CPAK_LIVE45
             idle=0;
+#ifdef CPAK_CONSOLE_LAYOUT
+            command.next=0;
+            gpio_put_masked(DATA_BITS,(uint32_t)active->bytes[bank_offset+(pins&PROBE_ADDR)]<<15);
+#else
             gpio_put_masked(DATA_BITS,(uint32_t)active->bytes[pins&PROBE_ADDR]<<15);
+#endif
+#else
+#ifdef CPAK_BANK_BENCH
+            command.next=0;
+#endif
+#ifdef CPAK_BANK_PERSIST
+            gpio_put_masked(DATA_BITS,(uint32_t)ram[bank_offset+(pins&PROBE_ADDR)]<<15);
 #else
             gpio_put_masked(DATA_BITS,(uint32_t)ram[pins&PROBE_ADDR]<<15);
+#endif
 #endif
             uint32_t check=sio_hw->gpio_in;
             if(!(check&(1u<<VBUS)) && same_read(pins,check)) {
@@ -173,18 +232,56 @@ static void __no_inline_not_in_flash_func(serve)(void) {
         }
         if(bench_write(older,last,pins)) {
 #if defined(CPAK_LIVE45)
+#ifdef CPAK_CONSOLE_LAYOUT
+            command.next=0;
+            live_write(active,bank_offset+(last&PROBE_ADDR),(uint8_t)(last>>15));
+#else
             live_write(active,last&PROBE_ADDR,(uint8_t)(last>>15));
+#endif
 #ifdef CPAK_WATCH45
             __atomic_store_n(&writes,__atomic_load_n(&writes,__ATOMIC_RELAXED)+1,__ATOMIC_RELAXED);
 #endif
+#elif defined(CPAK_BANK_PERSIST)
+            command.next=0;
+            live_write(&live,bank_offset+(last&PROBE_ADDR),(uint8_t)(last>>15));
 #elif defined(CPAK_SRAM_PERSIST) || defined(CPAK_CONSOLE45)
             live_write(&live,last&PROBE_ADDR,(uint8_t)(last>>15));
 #else
+#ifdef CPAK_BANK_BENCH
+            command.next=0;
+#endif
             ram[last&PROBE_ADDR]=(uint8_t)(last>>15);
 #endif
         }
+#if defined(CPAK_BANK_BENCH) || defined(CPAK_CONSOLE_LAYOUT)
+        if((pins&PROBE_WE) && (last&(PROBE_SELECT|PROBE_WE))==PROBE_SELECT) {
+            unsigned bank;
+            if(!fixture_upper_write(older,last,pins)) command.next=0;
+#ifdef CPAK_CONSOLE_LAYOUT
+            else if(fixture_bank_byte_limit(&command,last&PROBE_ADDR,(last>>15)&255,time_us_32(),active->span,&bank))
+                bank_offset=bank*RAM_BYTES;
+#else
+            else if(fixture_bank_byte(&command,last&PROBE_ADDR,(last>>15)&255,time_us_32(),&bank)) {
+#ifdef CPAK_BANK_PERSIST
+                bank_offset=bank*RAM_BYTES;
+#else
+                ram=fixture_banks[bank];
+#endif
+            }
+#endif
+        }
+#endif
 #ifdef CPAK_LIVE45
+#ifdef CPAK_CONSOLE_LAYOUT
+        LivePak *previous=active;
         bus_step(&session.handoff,&active,pins,&idle);
+        if(active!=previous) {
+            command.next=0;
+            bank_offset=0;
+        }
+#else
+        bus_step(&session.handoff,&active,pins,&idle);
+#endif
 #endif
         older=last;
         last=pins;
@@ -247,10 +344,20 @@ int main(void) {
 #else
     gpio_init(LED);
     gpio_set_dir(LED,GPIO_OUT);
-    bench_init(ram);
 #ifdef CPAK_SRAM_PERSIST
     restore_test();
     if(gpio_get(VBUS)) usb_status();
+#elif defined(CPAK_BANK_BENCH)
+    memset(fixture_banks[0],FIXTURE_BANK_0,RAM_BYTES);
+    memset(fixture_banks[1],FIXTURE_BANK_1,RAM_BYTES);
+#ifdef CPAK_BANK_BOOT_LED
+    // Visible on every fixture startup. Finish before starting core 1.
+    gpio_put(LED,true);
+    sleep_ms(250);
+    gpio_put(LED,false);
+#endif
+#else
+    bench_init(ram);
 #endif
 #endif
     if(!gpio_get(VBUS)) {

@@ -27,6 +27,29 @@ internal static class Layout48Tests
         return new OfflinePack("Test",PackFile.Format()).Insert(Note(id,pages));
     }
     static void Put(byte[] image,int pos,int n) { image[pos]=(byte)(n>>8); image[pos+1]=(byte)n; }
+    internal static void VerifyGameImage(string path)
+    {
+        byte[] raw=OfflinePack.Load(path,2*PakFiles.Size);
+        var pack=new OfflinePack("F03P01",raw);
+        var note=pack.Notes.Single();
+        Check(pack.Banks==2 && pack.Capacity-pack.Used==246,"64 KiB free pages");
+        Check(note.Slot==1 && note.Game=="5048364E3031" && note.Pages==2,"Game-written directory");
+        Check(note.Data.Take(256).All(b=>b==0x3a) && note.Data.Skip(256).All(b=>b==0xc5),
+            "Game-written payload crossed the bank boundary");
+
+        byte[] bad=(byte[])raw.Clone();
+        bad[3*256+1]^=1;
+        Reject(()=>new OfflinePack("Bad allocation mirror",bad));
+        bad=(byte[])raw.Clone();
+        Put(bad,256+254,0x201);
+        OfflinePack.Mirror(bad,2);
+        Reject(()=>new OfflinePack("Out-of-range bank link",bad));
+        bad=(byte[])raw.Clone();
+        bad[5*256+7]=0;
+        Reject(()=>new OfflinePack("Invalid directory start",bad));
+        Console.WriteLine("PASS game-written 64 KiB MPK, 246 free pages and malformed allocation/directory rejection");
+    }
+
     static void Filesystem()
     {
         foreach(int banks in new[]{2,3}) {

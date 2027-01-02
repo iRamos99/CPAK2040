@@ -9,20 +9,30 @@ enum { RAM_BYTES=32768 };
 _Static_assert(PROBE_ADDR+1==RAM_BYTES && (CONTROL|DATA_BITS|PROBE_ADDR)==PROBE_BUS,
                "r1 bus");
 
-static inline void bench_init(uint8_t *ram) {
+// The experimental console image uses one directory for both banks.
+static inline void bench_init_image(uint8_t *ram, unsigned banks) {
     // Fixed synthetic ID, four big-endian copies. No physical pack reads.
     uint8_t id[32]="CPAK2040 SRAM BENCH";
-    id[25]=id[26]=1;
+    id[25]=1;
+    id[26]=banks;
     unsigned sum=0;
     for(unsigned i=0;i<28;i+=2) sum+=256u*id[i]+id[i+1];
     unsigned inv=14u*65535u-sum;
     id[28]=sum>>8; id[29]=sum; id[30]=inv>>8; id[31]=inv;
-    memset(ram,0,RAM_BYTES);
+    memset(ram,0,banks*RAM_BYTES);
     memcpy(ram+32,id,32); memcpy(ram+96,id,32);
     memcpy(ram+128,id,32); memcpy(ram+192,id,32);
-    for(unsigned i=5;i<128;i++) ram[257+2*i]=3;
-    ram[257]=(123*3)&255;
-    memcpy(ram+512,ram+256,256);
+    for(unsigned bank=0;bank<banks;bank++) {
+        unsigned first=bank?1:3+2*banks;
+        uint8_t *table=ram+256*(1+bank);
+        for(unsigned i=first;i<128;i++) table[1+2*i]=3;
+        table[1]=(128-first)*3;
+        memcpy(table+256*banks,table,256);
+    }
+}
+
+static inline void bench_init(uint8_t *ram) {
+    bench_init_image(ram,1);
 }
 
 static inline bool bench_read(uint32_t pins) {

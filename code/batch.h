@@ -1,5 +1,9 @@
 ﻿#pragma once
 #include "layout.h"
+#ifdef CPAK_USB_LAYOUT
+#include "config.h"
+bool batch_layout_state(const uint8_t *flash,Configuration *config,unsigned *selected);
+#endif
 #ifdef CPAK_UNIFIED
 #define USB_RETURN_MAGIC 0x43505536u
 bool batch_return_due(uint32_t now);

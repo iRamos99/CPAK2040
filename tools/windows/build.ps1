@@ -1,4 +1,5 @@
-param([switch]$V02, [switch]$SideBySide, [switch]$Studio)
+param([switch]$V02, [switch]$SideBySide, [switch]$Studio, [switch]$UsbLayout)
+if ($UsbLayout) { $Studio = $true }
 if ($Studio) { $V02 = $true }
 $ErrorActionPreference = 'Stop'
 $defines = @()
@@ -35,7 +36,7 @@ try {
             if ($LASTEXITCODE) { throw 'Workspace test compilation failed' }
             & .\.build\StudioTests.exe
             if ($LASTEXITCODE) { throw 'Workspace tests failed' }
-            $suffix = '-1.0-rc1'
+            $suffix = if ($UsbLayout) { '-phase6-usb-layout' } else { '-1.0-rc1' }
         }
         elseif ($SideBySide) { $suffix += '-phase4.4B-dev' }
     }
@@ -50,9 +51,12 @@ try {
             $bytes = $image.Invoke($null, [object[]]@($runtime))
             Write-Output "PASS final executable setup resource runtime=$runtime bytes=$($bytes.Length)"
         }
-        New-Item -ItemType Directory -Force dist | Out-Null
-        Copy-Item -LiteralPath $output -Destination dist
-        Get-FileHash "dist\CPAK2040-Pack-Manager$suffix.exe" | Format-List
+        if ($UsbLayout) { Get-FileHash $output | Format-List }
+        else {
+            New-Item -ItemType Directory -Force dist | Out-Null
+            Copy-Item -LiteralPath $output -Destination dist
+            Get-FileHash "dist\CPAK2040-Pack-Manager$suffix.exe" | Format-List
+        }
     }
 } finally {
     Pop-Location

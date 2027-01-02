@@ -178,7 +178,7 @@ internal sealed class LayoutPreview : PlanningPreview
     internal readonly Button Merge,Split;
     int selected;
     internal LayoutPreview(Desk desk,PackFile[] folder,int initial)
-        :base(desk,"Edit layout",folder[0].Name.Substring(0,3),"Offline only. Expanded projects cannot be pushed to the Pico.",470,
+        :base(desk,"Edit layout",folder[0].Name.Substring(0,3),"Save the layout before pushing it to a Pico with Phase 6 USB firmware.",470,
             desk.Backup!=null && desk.Backup.Project!=null && desk.Backup.Trusted)
     {
         folderName=folder[0].Name.Substring(0,3);

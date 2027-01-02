@@ -50,7 +50,7 @@ internal sealed partial class MaintenanceWindow
         if(busy) return;
         busy=true;
         try {
-            ShowBusy(preview?"Simulating push…":"Reading and verifying all 45 packs…");
+                ShowBusy(preview?"Simulating push…":"Reading and verifying the device…");
             await ReadDevice(!preview,preview);
             string result=null;
             if(preview) {
@@ -82,7 +82,7 @@ internal sealed partial class MaintenanceWindow
                 return;
             }
             if(pushVerified) captured=DateTime.Now.ToString("T");
-            RenderDevice(pushVerified?"Push verified. All 45 packs, selection and layout match.":null);
+            RenderDevice(pushVerified?"Push verified. All packs, selection and layout match.":null);
         } catch(Exception ex) { Failed(ex.Message); }
     }
     void RunLocal(Action action)
@@ -226,9 +226,11 @@ internal sealed partial class MaintenanceWindow
         bool other=link!=null && !paired;
         bool recoveryNeeded=card.PendingBatch;
         bool ready=paired && !recoveryNeeded;
-        var changes=paired?card.Changes(saved,link):new Dictionary<int,CardSnapshot.Difference>();
+        var changes=paired && !recoveryNeeded?card.Changes(saved,link):new Dictionary<int,CardSnapshot.Difference>();
         bool dirty=changes.Count>0;
-        bool eligible=ready && dirty && changes.All(c=>c.Value==CardSnapshot.Difference.ProjectOnly && !saved.Files[c.Key].Locked);
+        bool layoutChange=saved!=null && !card.Masks.SequenceEqual(CardSnapshot.ProjectMasks(saved));
+        bool eligible=ready && dirty && (!layoutChange || card.LayoutWrites) &&
+            changes.All(c=>c.Value==CardSnapshot.Difference.ProjectOnly && !saved.Files[c.Key].Locked);
         if(paired) alias.Text=link.Alias;
         else alias.Text="Pico "+card.Board.Substring(12);
         view.Children.Clear();
@@ -246,21 +248,21 @@ internal sealed partial class MaintenanceWindow
         DialogUI.Command(actions,recoveryNeeded?"Review recovery…":"Push…",Push,"\uE898",eligible || (paired && recoveryNeeded),"Primary");
         DialogUI.AddTo(footer,actions,Edge.Right);
         var pull=DialogUI.Bar();
-        DialogUI.Command(pull,"Pull…",()=>RunLocal(Pull),"\uE896",ready && dirty);
+        DialogUI.Command(pull,"Pull…",()=>RunLocal(Pull),"\uE896",ready && dirty && !layoutChange);
         footer.Children.Add(pull);
         DialogUI.AddTo(view,DialogUI.Box(footer,false),Edge.Bottom);
         var capture=new DockPanel {Margin=new Thickness(18,10,18,10)};
         var browse=DialogUI.Bar();
         DialogUI.Command(browse,"Open capture folder",()=>RunLocal(()=>System.Diagnostics.Process.Start("explorer.exe","\""+folder+"\"")),"\uE8B7").ToolTip=folder;
         DialogUI.AddTo(capture,browse,Edge.Right);
-        var stamp=DialogUI.Txt("✓  Capture verified    "+captured+"     /     Layout 1 · 45 × 32 KiB","Good",13);
+        var stamp=DialogUI.Txt("✓  Capture verified    "+captured+"     /     Layout "+card.Generation+" · "+card.LogicalCount+" packs","Good",13);
         stamp.ToolTip=folder;
         capture.Children.Add(stamp);
         DialogUI.AddTo(view,capture,Edge.Bottom);
         var info=DialogUI.Columns(1,1);
         info.Margin=new Thickness(16,16,16,12);
-        var physical=Identity("PHYSICAL PICO","Active   "+PakFiles.Name(card.Selected),alias.Text,
-            card.Board+"    /    "+(card.Unified?"4.6 unified":"Legacy maintenance"),paired && !recoveryNeeded);
+        var physical=Identity("PHYSICAL PICO","Active   "+card.ActiveName,alias.Text,
+            card.Board+"    /    "+(card.LayoutWrites?"Phase 6 USB layout":card.Unified?"4.6 unified":"Legacy maintenance"),paired && !recoveryNeeded);
         physical.Margin=new Thickness(0,0,7,0);
         DialogUI.Cell(info,0,physical);
         var local=Identity("LOCAL PROJECT",other?"Different Pico":paired?"Paired":saved==null?"":"Unpaired",
@@ -295,7 +297,7 @@ internal sealed partial class MaintenanceWindow
             else if(saved!=null) DialogUI.Command(choices,"Pair project…",()=>RunLocal(Pair),"\uE71B",!recoveryNeeded,"Primary");
             content.Children.Add(choices);
         } else if(!recoveryNeeded) {
-            var verified=DialogUI.Txt("All 45 packs match","Good",19,true);
+            var verified=DialogUI.Txt("All "+card.LogicalCount+" packs match","Good",19,true);
             verified.HorizontalAlignment=HorizontalAlignment.Center;
             verified.Margin=new Thickness(0,30,0,0);
             content.Children.Add(verified);
@@ -365,8 +367,11 @@ internal sealed partial class MaintenanceWindow
         DialogUI.Cell(info,1,Identity("DESTINATION","",link.Alias,card.Board,false));
         DialogUI.AddTo(root,info);
         var summary=new StackPanel {Margin=new Thickness(16,8,16,14)};
-        summary.Children.Add(DialogUI.Txt(changes.Count+" to replace · "+(changes.Count*32)+" KiB · "+(45-changes.Count)+
-            " unchanged     /     Keep active "+PakFiles.Name(card.Selected),"Ink",14,true));
+        var masks=CardSnapshot.ProjectMasks(saved);
+        summary.Children.Add(DialogUI.Txt(changes.Count+" logical entries differ    /    Active "+card.ActiveName+" → "+
+            PakFiles.Name(CardSnapshot.Owner(masks,card.Selected)),"Ink",14,true));
+        if(!masks.SequenceEqual(card.Masks)) summary.Children.Add(DialogUI.Txt(
+            "Folder masks    "+PushPreview.Masks(card.Masks)+" → "+PushPreview.Masks(masks),"Ink",14));
         var warning=DialogUI.Txt((risky?"A replacement is blank or unreadable. Existing saves may be lost.\n":"")+
             "This changes the physical Pico. Keep USB connected through verification. Power loss can leave a partial write.","Warn",14,true);
         warning.Margin=new Thickness(0,9,0,9);

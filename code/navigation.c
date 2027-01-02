@@ -16,12 +16,17 @@ bool nav_start(Navigation *n, NavigationIO io, unsigned max_span,
     unsigned first;
     PackSpan pack;
     ConfigStatus status = config_load(io.config, max_span, &n->config);
-    if (status == RECOVERY || !active || !spare || !io.load || !io.store_verified ||
-        capacity < max_span * UNIT_BYTES ||
+#ifdef CPAK_USB_LAYOUT
+    const bool metadata_only = !active && !spare && !capacity && !io.load && !io.store_verified;
+#else
+    const bool metadata_only = false;
+#endif
+    if (status == RECOVERY || (!metadata_only && (!active || !spare || !io.load ||
+        !io.store_verified || capacity < max_span * UNIT_BYTES)) ||
         !selection_load(io.config, &n->config, &first) ||
         !layout_selection(&n->config.layout, first, &pack)) return false;
     uintptr_t a = (uintptr_t)active, b = (uintptr_t)spare;
-    if ((a > b ? a-b : b-a) < max_span * UNIT_BYTES || !load_pack(n, &pack, active))
+    if (!metadata_only && ((a > b ? a-b : b-a) < max_span * UNIT_BYTES || !load_pack(n, &pack, active)))
         return false;
     n->choice = (Selection){first, first, now};
     n->status = status;
@@ -31,6 +36,9 @@ bool nav_start(Navigation *n, NavigationIO io, unsigned max_span,
 
 bool nav_write(Navigation *n, unsigned bank, uint32_t offset, uint8_t value, uint32_t now) {
     uint32_t addr;
+#ifdef CPAK_USB_LAYOUT
+    if (!n->active) return false;
+#endif
     if (n->status == RECOVERY || n->usb ||
         !layout_window(&n->config.layout, n->choice.bank, bank, offset, 1, &addr))
         return false;
@@ -136,7 +144,11 @@ Action nav_poll(Navigation *n, bool raw, uint32_t now) {
         if (!nav_target(&n->config.layout,n->choice.bank,a,&pack)) return NONE;
         if (pack.first != n->choice.bank) {
             n->busy = true;
+#ifdef CPAK_USB_LAYOUT
+            bool loaded = !n->spare || load_pack(n, &pack, n->spare);
+#else
             bool loaded = load_pack(n, &pack, n->spare);
+#endif
             n->busy = false;
             if (!loaded) n->fault = true;
             if (n->fault || n->dirty || n->overflow || !current(n)) return NONE;

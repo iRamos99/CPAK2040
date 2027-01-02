@@ -26,7 +26,12 @@ static uint32_t checksum(const uint8_t *p) {
     return ~crc;
 }
 
-static void encode_page(uint8_t *page, const Configuration *c, unsigned first) {
+#ifdef CPAK_USB_LAYOUT
+#define encode_page config_encode_page
+#else
+static
+#endif
+void encode_page(uint8_t *page, const Configuration *c, unsigned first) {
     memset(page, 0xff, CONFIG_PAGE);
     memcpy(page, first == TOTAL_UNITS ? "LAY\1" : "SEL\1", 4);
     put32(page + GENERATION, c->generation);

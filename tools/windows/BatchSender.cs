@@ -24,47 +24,53 @@ internal sealed class BatchSender
     internal BatchSender(CardSnapshot card,Collection45 project,string folder)
     {
         var preview=new PushPreview(card,project,folder);
-        images=project.Files.Select(f=>(byte[])f.Current.Clone()).ToArray();
+        var masks=CardSnapshot.ProjectMasks(project);
+        images=CardSnapshot.ProjectUnits(project,masks);
         Board=card.Report.Skip(8).Take(8).ToArray();
         session=card.Session;
         crc=card.Report.Skip(40).Take(4).ToArray();
-        Encoding.ASCII.GetBytes("CPB1").CopyTo(plan,0);
+        byte[] pending=card.RecoveryPlan("CPB2") ?? card.RecoveryPlan("CPB1");
+        bool layoutPlan=card.LayoutWrites && (pending==null || Encoding.ASCII.GetString(pending,0,4)=="CPB2");
+        Encoding.ASCII.GetBytes(layoutPlan?"CPB2":"CPB1").CopyTo(plan,0);
         Board.CopyTo(plan,4);
         Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(project.Project.Head).Substring(0,32)).CopyTo(plan,216);
         new Guid(project.Project.Id).ToByteArray().CopyTo(plan,12);
         plan[34]=(byte)card.Selected;
         plan[35]=1;
-        byte[] pending=null;
-        for(int at=0x93000;at<0x95000;at+=4096) {
-            if(card.Flash.Skip(at).Take(4096).All(x=>x==255)) continue;
-            Resume=true;
-            var page=card.Flash.Skip(at).Take(256).ToArray();
-            if(BitConverter.ToUInt32(page,252)==CardSnapshot.Crc(page,0,252) &&
-               Encoding.ASCII.GetString(page,0,4)=="CPB1") {
-                PakFiles.Require(pending==null || pending.SequenceEqual(page),"Inconsistent recovery records.");
-                pending=page;
-            }
+        bool changing=!masks.SequenceEqual(card.Masks);
+        int selection=CardSnapshot.Span(masks,CardSnapshot.Owner(masks,card.Selected)).Item1;
+        if(layoutPlan) {
+            BitConverter.GetBytes(checked(card.Generation+(changing?1u:0u))).CopyTo(plan,216);
+            BitConverter.GetBytes(card.Generation).CopyTo(plan,220);
+            masks.CopyTo(plan,224);
+            card.Masks.CopyTo(plan,229);
+            plan[234]=(byte)selection;
         }
+        Resume=card.PendingBatch;
         if(Resume) {
             PakFiles.Require(pending!=null,"No complete recovery record. Preserve the original backup.");
             Array.Copy(pending,28,plan,28,6);
-        } else PakFiles.Require(!preview.Blocked && preview.Count>0,"No eligible batch. Review Preview push first.");
+        } else PakFiles.Require(!preview.Blocked && (preview.Count>0 || changing),"No eligible batch. Review Preview push first.");
         var names=new StringBuilder();
         for(int i=0;i<45;i++) {
-            changed[i]=!images[i].SequenceEqual(card.Pack(i));
+            changed[i]=!images[i].SequenceEqual(card.Unit(i));
             int flag=1<<(i%8);
             if(changed[i]) {
                 if(!Resume) plan[28+i/8]|=(byte)flag;
-                PakFiles.Require((plan[28+i/8]&flag)!=0 && !project.Files[i].Locked,"Unexpected or locked pack.");
-                names.AppendLine(PakFiles.Name(i)+"    "+Project.Diff(card.Pack(i),images[i]));
+                int owner=CardSnapshot.Owner(masks,i);
+                PakFiles.Require((plan[28+i/8]&flag)!=0 && !project.Files[owner].Locked,"Unexpected or locked pack.");
+                names.AppendLine(PakFiles.Name(owner)+"    /    Unit "+(i%9+1));
             }
             BitConverter.GetBytes(CardSnapshot.Crc(images[i],0,32768)).CopyTo(plan,36+i*4);
         }
         Seal(plan);
         PakFiles.Require(!Resume || pending.SequenceEqual(plan),"Resume requires the original paired project and revision.");
         Summary=(Resume?"Resume interrupted batch":"Push saved revision")+"   "+project.Project.Name+"   "+
-            Encoding.ASCII.GetString(plan,216,8)+"\r\nBoard "+card.Board+"    Keep "+PakFiles.Name(card.Selected)+
-            "\r\nRecovery copy   "+folder+"\r\n"+changed.Count(x=>x)+(changed.Count(x=>x)==1?" pack":" packs")+" to replace\r\n"+names;
+            Encoding.ASCII.GetString(project.Project.Head,0,8)+"\r\nBoard "+card.Board+"    Active "+card.ActiveName+
+            " → "+PakFiles.Name(CardSnapshot.Owner(masks,card.Selected))+
+            (changing?"\r\nFolder masks   "+PushPreview.Masks(card.Masks)+" → "+PushPreview.Masks(masks):"")+
+            "\r\nRecovery copy   "+folder+"\r\n"+changed.Count(x=>x)+
+            (layoutPlan?(changed.Count(x=>x)==1?" unit":" units"):(changed.Count(x=>x)==1?" pack":" packs"))+" to replace\r\n"+names;
     }
 
     internal void CheckHello(byte[] hello)

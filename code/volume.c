@@ -1,4 +1,7 @@
 #include "volume.h"
+#ifdef CPAK_USB_LAYOUT
+#include "batch.h"
+#endif
 
 _Static_assert(PAK_SIZE % (BLOCK * SPC) == 0 && FILE_COUNT * CHAIN < 4085 &&
                DISK_BLOCKS <= UINT16_MAX && sizeof VOLUME_LABEL == 12, "FAT12 geometry");
@@ -61,6 +64,7 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     v->snapshot=flash;
     v->data=SNAP_DATA;
     uint8_t *boot=v->header, *fat=boot+BLOCK, *root=boot+SNAP_ROOT*BLOCK;
+    unsigned files=EXTRA_FILES?FILE_COUNT:0;
 #ifdef CPAK_UNIFIED
     word32(boot+39,0x4601);
     memcpy(boot+43,"CPAK46USB  ",11);
@@ -77,11 +81,45 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     link_cluster(fat,0,0xff8);
     link_cluster(fat,1,0xfff);
 #endif
+#ifdef CPAK_USB_LAYOUT
+    Configuration c;
+    unsigned actual;
+    if(!batch_layout_state(flash,&c,&actual) || actual!=selected) {
+        v->ejected=true;
+        return false;
+    }
+    memset(fat,0,FAT_BLOCKS*BLOCK);
+    memset(root+32,0,ROOT_BLOCKS*BLOCK-32);
+    link_cluster(fat,0,0xff8);
+    link_cluster(fat,1,0xfff);
+    files=0;
+    if(!batch_pending(flash)) {
+        for(unsigned folder=0;folder<LAYOUT_FOLDERS;folder++) {
+            for(unsigned index=0;index<FOLDER_UNITS;index++) {
+                PackSpan pack;
+                if(!layout_pack(&c.layout,folder,index,&pack)) continue;
+                uint8_t *entry=root+32*(++files);
+                memcpy(entry,"F01P01  MPK",11);
+                entry[2]+=folder;
+                entry[5]+=index;
+                entry[11]=0x21;
+                put16(entry+24,0x21);
+                const unsigned start=2+pack.first*CHAIN, length=pack.span*CHAIN;
+                put16(entry+26,start);
+                word32(entry+28,pack.span*UNIT_BYTES);
+                for(unsigned i=0;i<length;i++)
+                    link_cluster(fat,start+i,i+1==length?0xfff:start+i+1);
+            }
+        }
+    } else {
+        for(unsigned cluster=2;cluster<MPK_CLUSTERS+2;cluster++) link_cluster(fat,cluster,0xff7);
+    }
+#endif
     link_cluster(fat,MPK_CLUSTERS+2,0xfff);
     for(unsigned c=MPK_CLUSTERS+3;c<=SNAP_CLUSTERS+1;++c)
         link_cluster(fat,c,c==SNAP_CLUSTERS+1 ? 0xfff : c+1);
     for(unsigned i=0;i<2;++i) {
-        uint8_t *entry=root+32*(i+1+(EXTRA_FILES?FILE_COUNT:0));
+        uint8_t *entry=root+32*(i+1+files);
         memcpy(entry,i?"FLASH   BIN":"DEVICE  BIN",11);
         entry[11]=0x21;
         put16(entry+24,0x21);
@@ -95,10 +133,18 @@ bool mount_maintenance(Volume *v, unsigned selected, const uint8_t id[8], const 
     word32(r+20,UNIT_BASE);
     word32(r+24,UNIT_BYTES);
     word32(r+28,TOTAL_UNITS);
+#ifdef CPAK_USB_LAYOUT
+    word32(r+32,c.generation);
+#else
     word32(r+32,1); // standard layout generation
+#endif
     word32(r+36,selected);
     word32(r+40,crc32_bytes(flash,FLASH_BYTES));
+#ifdef CPAK_USB_LAYOUT
+    word32(r+44,15); // snapshot, MPK views, HID batch, layout update
+#else
     word32(r+44,EXTRA_FILES?7:1); // snapshot, MPK views, HID batch
+#endif
     word32(r+60,crc32_bytes(r,60));
     return true;
 }

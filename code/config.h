@@ -24,3 +24,8 @@ bool config_current(ConfigIO io, const Configuration *active);
 bool selection_load(ConfigIO io, const Configuration *active, unsigned *first);
 bool selection_verified(ConfigIO io, const Configuration *active, unsigned *first);
 bool selection_save(ConfigIO io, const Configuration *active, unsigned first);
+#ifdef CPAK_USB_LAYOUT
+enum { USB_MAX_SPAN = 3 };
+// Used by the guarded batch to compare the source and publish the target.
+void config_encode_page(uint8_t *page, const Configuration *c, unsigned first);
+#endif

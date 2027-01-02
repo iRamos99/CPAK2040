@@ -12,6 +12,7 @@ WORDS = 15360
 SIZE = 256 + 8 * WORDS
 MASK = 0x1C7FFFFF
 TICK_NS = 8
+BANK_TICK_NS = 128
 
 
 def require(condition, reason):
@@ -24,7 +25,8 @@ def decode(raw):
     require(zlib.crc32(raw[:252]) == struct.unpack_from("<I", raw, 252)[0],
             "Invalid header checksum")
     magic, board, hz, cycles, count, a, b, ca, cb = struct.unpack_from("<8s8s7I", raw)
-    require(magic in (b"CPAKTR01", b"CPAKTR02") and (hz, cycles, count) == (250000000, 2, WORDS),
+    require(magic in (b"CPAKTR01", b"CPAKTR02", b"CPAKTR03") and
+            (hz, cycles, count) == (250000000, 32 if magic == b"CPAKTR03" else 2, WORDS),
             "Unknown capture format")
     require(not any(raw[44:252]) and a < 16 and b < 16 and not (a and b),
             "Invalid status or reserved bytes")
@@ -63,9 +65,39 @@ def trigger_edges(s, selected):
             yield i
 
 
-def describe(samples):
-    info = {"WE_falls_GP26_low_ns": [i*8 for i in range(1,len(samples)-1)
+def high_write_runs(samples, tick_ns):
+    """Describe observed write pulses without naming the kind of request."""
+    gp26, oe, we = 1 << 26, 1 << 27, 1 << 28
+    runs, start, run = [], None, None
+    for i in range(1, len(samples)):
+        if not (samples[i - 1] ^ samples[i]) & we:
+            continue
+        if not samples[i] & we:
+            start = i
+            continue
+        if start is None:
+            continue
+        pins = samples[start]
+        if (i - start < 2 or (pins & (gp26 | oe)) != (gp26 | oe) or
+                any(sample != pins for sample in samples[start:i])):
+            run, start = None, None
+            continue
+        address, data = pins & 0x7fff, (pins >> 15) & 255
+        if run is None or data != run["sampled_data"] or address != run["last_address"] + 1:
+            run = {"first_ns": start * tick_ns, "first_address": address,
+                   "sampled_data": data, "complete_pulses": 0}
+            runs.append(run)
+        run["last_address"] = address
+        run["complete_pulses"] += 1
+        start = None
+    return runs
+
+
+def describe(samples, tick_ns=TICK_NS):
+    info = {"WE_falls_GP26_low_ns": [i*tick_ns for i in range(1,len(samples)-1)
              if samples[i-1] & (1<<28) and not (samples[i] | samples[i+1]) & (5<<26)],
+            "WE_GP26_high_runs": high_write_runs(samples, tick_ns),
+            "WE_low_at_window_start": not bool(samples[0] & (1 << 28)),
             "select_transitions": sum(bool((x ^ y) & (1 << 26))
                                       for x, y in zip(samples, samples[1:])),
             "address_changes": sum(bool((x ^ y) & 32767)
@@ -77,14 +109,14 @@ def describe(samples):
                 if not samples[i] & mask:
                     start = i
                 elif start is not None:
-                    widths.append((i-start) * TICK_NS)
+                    widths.append((i-start) * tick_ns)
                     start = None
         info[name] = {"complete_low_pulses": len(widths),
                       "min_ns": min(widths, default=None), "max_ns": max(widths, default=None)}
     return info
 
 
-def export_window(folder, name, samples):
+def export_window(folder, name, samples, tick_ns=TICK_NS):
     # Separate time origins. The trigger/rearm interval is unknown.
     with (folder / (name+".csv")).open("x", newline="") as csvfile, \
             (folder / (name+".vcd")).open("x", encoding="ascii") as wave:
@@ -99,16 +131,16 @@ def export_window(folder, name, samples):
         for i, pins in enumerate(samples):
             addr, data = pins & 32767, pins >> 15 & 255
             values = (addr, data, pins >> 26 & 1, pins >> 27 & 1, pins >> 28 & 1)
-            rows.writerow([i*TICK_NS, f"{addr:04X}", f"{data:02X}", *values[2:]])
+            rows.writerow([i*tick_ns, f"{addr:04X}", f"{data:02X}", *values[2:]])
             if values != previous:
-                wave.write(f"#{i*TICK_NS}\n")
+                wave.write(f"#{i*tick_ns}\n")
                 for j, value in enumerate(values):
                     if previous is None or previous[j] != value:
                         width = fields[j][1]
                         wave.write((f"b{value:0{width}b} " if width > 1 else str(value))
                                    + chr(97+j) + "\n")
                 previous = values
-        wave.write(f"#{len(samples)*TICK_NS}\n")
+        wave.write(f"#{len(samples)*tick_ns}\n")
 
 
 def extract(source, parent):
@@ -118,6 +150,7 @@ def extract(source, parent):
     require(path.stat().st_size == SIZE, "Unexpected file size")
     raw = path.read_bytes()
     board, windows = decode(raw)
+    tick_ns = BANK_TICK_NS if raw[:8] == b"CPAKTR03" else TICK_NS
     require(raw == path.read_bytes(), "Capture changed during extraction")
     parent.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix=f"Trace-{board}-", dir=parent))
@@ -125,19 +158,20 @@ def extract(source, parent):
     copy.write_bytes(raw)
     require(copy.read_bytes() == raw, "Local readback failed")
     report = {"board": board, "sha256": hashlib.sha256(raw).hexdigest(),
-              "nominal_sample_ns": TICK_NS, "independent_windows": True}
+              "nominal_sample_ns": tick_ns, "independent_windows": True}
     for name, (status, samples) in windows.items():
         if status:
             report[name] = {"invalid": [reason for bit, reason in
                 enumerate(("timeout", "FIFO stall", "DMA error", "short transfer")) if status & (1 << bit)]}
         else:
-            export_window(folder, name, samples)
-            report[name] = describe(samples)
+            export_window(folder, name, samples, tick_ns)
+            report[name] = describe(samples, tick_ns)
             if raw[:8] == b"CPAKTR02":
-                report[name]["edge_ns"] = 8 * next(trigger_edges(samples, name.endswith("_selected")))
+                report[name]["edge_ns"] = tick_ns * next(trigger_edges(samples, name.endswith("_selected")))
     data = {key: [s, report[key].get("edge_ns", 0)] for key, (err, s) in windows.items() if not err}
     template = Path(__file__).with_name("trace_view.html").read_text(encoding="utf8")
-    (folder / "viewer.html").write_text(template.replace("/*DATA*/", json.dumps(data)), encoding="utf8")
+    (folder / "viewer.html").write_text(template.replace("/*DATA*/", json.dumps(data))
+                                        .replace("/*TICK_NS*/8", str(tick_ns)), encoding="utf8")
     (folder / "summary.json").write_text(json.dumps(report, indent=2)+"\n", encoding="ascii")
     return folder, report
 

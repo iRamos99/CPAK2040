@@ -1,14 +1,27 @@
-// Phase 5C.3 only. The two slots never refer to the 45 production units.
+// Isolated persistence slots never refer to the production units.
 #pragma once
 #include "sram_bench.h"
+#ifdef CPAK_CONSOLE_LAYOUT
+#include "config.h"
+#endif
 
-enum { TEST_BASE=0x40000, META_BYTES=4096, SLOT_BYTES=META_BYTES+RAM_BYTES,
+#ifdef CPAK_BANK_PERSIST
+enum { TEST_BASE=0x1e000, TEST_LIMIT=0x40000, TEST_BANKS=2, TEST_MAGIC=0x36435043 };
+#else
+enum { TEST_BASE=0x40000, TEST_LIMIT=0x52000, TEST_BANKS=1, TEST_MAGIC=0x33435043 };
+#endif
+enum { TEST_BYTES=TEST_BANKS*RAM_BYTES, META_BYTES=4096, SLOT_BYTES=META_BYTES+TEST_BYTES,
        TEST_END=TEST_BASE+2*SLOT_BYTES, QUIET_US=5000000 };
-_Static_assert(TEST_END==0x52000 && SLOT_BYTES%4096==0,"test reservation");
+_Static_assert(TEST_END==(unsigned)TEST_LIMIT && !(TEST_BASE%4096) && !(SLOT_BYTES%4096),"test reservation");
 
 typedef struct {
     uint32_t sequence;
-    uint8_t bytes[RAM_BYTES];
+#ifdef CPAK_CONSOLE_LAYOUT
+    unsigned span;
+    uint8_t bytes[USB_MAX_SPAN*RAM_BYTES];
+#else
+    uint8_t bytes[TEST_BYTES];
+#endif
 } LivePak;
 
 // Single writer, aligned sequence. Bracket the byte store so the reader
@@ -39,7 +52,12 @@ static inline bool snapshot_due(SaveClock *c,uint32_t seq,uint32_t now) {
 
 static inline bool freeze(const LivePak *p,uint32_t expected,uint8_t *copy) {
     if((expected&1) || published(p)!=expected) return false;
-    for(unsigned i=0;i<RAM_BYTES;i++) {
+#ifdef CPAK_CONSOLE_LAYOUT
+    const unsigned size=p->span*RAM_BYTES;
+#else
+    const unsigned size=TEST_BYTES;
+#endif
+    for(unsigned i=0;i<size;i++) {
         copy[i]=__atomic_load_n(&p->bytes[i],__ATOMIC_RELAXED);
 #ifdef TEST_SNAPSHOT_HOOK
         TEST_SNAPSHOT_HOOK(i);
@@ -70,7 +88,7 @@ static inline bool erased(const uint8_t *p,unsigned n) {
 }
 
 static inline TestHeader make_header(unsigned slot,uint32_t gen,const uint8_t *bytes) {
-    TestHeader h={0x33435043,1,slot,gen,test_crc(bytes,RAM_BYTES),0,{0}};
+    TestHeader h={TEST_MAGIC,1,slot,gen,test_crc(bytes,TEST_BYTES),0,{0}};
     h.header_crc=test_crc((const uint8_t *)&h,20);
     return h;
 }
@@ -105,10 +123,10 @@ static inline bool persist(const uint8_t *base,uint32_t *generation,
     uint32_t actual;
     if(!scan_slots(base,&actual) || actual!=*generation || actual==UINT32_MAX) return false;
     unsigned slot=actual&1;
-    if(actual && !memcmp(base+(slot^1)*SLOT_BYTES+META_BYTES,copy,RAM_BYTES)) return true;
+    if(actual && !memcmp(base+(slot^1)*SLOT_BYTES+META_BYTES,copy,TEST_BYTES)) return true;
     TestHeader h=make_header(slot,actual+1,copy);
     if(!store(slot,&h,copy) || !scan_slots(base,&actual) ||
-       actual!=h.generation || memcmp(base+slot*SLOT_BYTES+META_BYTES,copy,RAM_BYTES))
+       actual!=h.generation || memcmp(base+slot*SLOT_BYTES+META_BYTES,copy,TEST_BYTES))
         return false;
     *generation=actual;
     return true;

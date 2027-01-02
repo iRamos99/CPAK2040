@@ -77,4 +77,23 @@ with tempfile.TemporaryDirectory(dir=".build") as temp:
     assert report["Retry_first"]["WE_falls_GP26_low_ns"] == [8192]
     assert "invalid" in report["Repair_first"]
     assert "/*DATA*/" not in (folder/"viewer.html").read_text(encoding="utf8")
+    data[:8] = b"CPAKTR03"
+    struct.pack_into("<I", data, 20, 32)
+    idle, write = 7 << 26, 3 << 26
+    samples = [write, idle]  # Clipped pulse at the window boundary.
+    for address in range(32):
+        samples.extend([write | (1 << 15) | address] * 7 + [idle] * 240)
+    samples.extend([idle] * (15360 - len(samples)))
+    data[256:61696] = struct.pack("<15360I", *samples)
+    struct.pack_into("<I", data, 36, zlib.crc32(data[256:61696]))
+    struct.pack_into("<I", data, 252, zlib.crc32(data[:252]))
+    (root/"TRACE.BIN").write_bytes(data)
+    folder, report = extract(root, root)
+    assert report["nominal_sample_ns"] == 128
+    assert report["OE"]["WE_low_at_window_start"]
+    assert report["OE"]["WE"]["min_ns"] == 896
+    assert report["OE"]["WE_GP26_high_runs"] == [{"first_ns": 256, "first_address": 0,
+        "sampled_data": 1, "last_address": 31, "complete_pulses": 32}]
+    assert "#1966080" in (folder/"OE.vcd").read_text(encoding="ascii")
+    assert "tickNs=128" in (folder/"viewer.html").read_text(encoding="utf8")
 print("PASS independent FAT12 walk, rejection of corruption, CSV, VCD, prompt windows and viewer export")

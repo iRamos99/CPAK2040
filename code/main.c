@@ -26,7 +26,12 @@ char usb_serial[22]="CPAK";
 
 #define LED_INT 25
 #define FLASH_CS_PIN 1
+#ifdef CPAK_CONSOLE_LAYOUT
+#include "console_memory.h"
+#define usb console_memory.usb.volume
+#else
 static Volume usb;
+#endif
 
 
 // BOOTSEL shares flash CS. Run entirely from SRAM with interrupts masked.

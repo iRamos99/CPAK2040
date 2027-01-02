@@ -17,11 +17,23 @@ bool batch_return_due(uint32_t now) {
 static Batch batch;
 static Volume *disk;
 static uint8_t reply[FRAME];
+#ifdef CPAK_CONSOLE_LAYOUT
+#include "console_memory.h"
+#define batch_stage (console_memory.usb.stage)
+#else
 static uint8_t stage[UNIT_BYTES];
+#define batch_stage stage
+#endif
 
 static bool replace(unsigned at,const uint8_t *data,unsigned n) {
     if(!disk || !disk->snapshot || disk->writable || !batch.offline) return false;
     bool log=at==LOG_A || at==LOG_B;
+#ifdef CPAK_USB_LAYOUT
+    bool metadata=at==LAYOUT_BASE || at==LAYOUT_BASE+LAYOUT_SECTOR || at==SELECTION_BASE;
+    if(metadata && (!batch.armed || batch.next!=TOTAL_UNITS || memcmp(batch.plan,"CPB2",4))) return false;
+    log|=metadata;
+    if(!gpio_get(PICO_VBUS_PIN)) return false;
+#endif
     if(log ? n!=PLAN_SIZE : (n!=UNIT_BYTES || (at!=SCRATCH &&
        (batch.next>=TOTAL_UNITS || at!=UNIT_BASE+batch.next*UNIT_BYTES)))) return false;
     disk->ejected=true;
@@ -45,7 +57,7 @@ void batch_mount(Volume *v) {
     batch_disconnect();
     if(!v->snapshot || v->writable || v->ejected || batch.offline) return;
     disk=v;
-    batch=(Batch){.flash=v->snapshot,.stage=stage,.replace=replace,
+    batch=(Batch){.flash=v->snapshot,.stage=batch_stage,.replace=replace,
                   .selected=v->target,.session=get_rand_64()};
 #ifdef CPAK_UNIFIED
     if(!batch.session) { batch_disconnect(); return; }

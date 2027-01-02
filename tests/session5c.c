@@ -5,12 +5,12 @@ static void inject(unsigned i);
 #include "session5c.h"
 
 static LivePak live;
-static uint8_t image[2*SLOT_BYTES],copy[RAM_BYTES];
+static uint8_t image[2*SLOT_BYTES],copy[TEST_BYTES];
 static unsigned calls,mode;
 static bool interrupt_copy;
 
 static void inject(unsigned i) {
-    if(interrupt_copy && i==RAM_BYTES/2) live_write(&live,0,42);
+    if(interrupt_copy && i==TEST_BYTES/2) live_write(&live,0,42);
 }
 
 static bool store(unsigned slot,const TestHeader *h,const uint8_t *src) {
@@ -19,7 +19,7 @@ static bool store(unsigned slot,const TestHeader *h,const uint8_t *src) {
     uint8_t *p=image+slot*SLOT_BYTES;
     memset(p,255,SLOT_BYTES);
     if(mode==1) return false;
-    memcpy(p+META_BYTES,src,RAM_BYTES);
+    memcpy(p+META_BYTES,src,TEST_BYTES);
     if(mode==2) return false;
     if(mode==3) live_write(&live,0,77);
     memcpy(p,h,sizeof *h);
@@ -30,13 +30,17 @@ static bool store(unsigned slot,const TestHeader *h,const uint8_t *src) {
 
 int main(void) {
     memset(image,255,sizeof image);
-    bench_init(live.bytes);
+    bench_init_image(live.bytes,TEST_BANKS);
+    if(TEST_BANKS==2) {
+        assert(live.bytes[32+26]==2 && live.bytes[257]==107 && live.bytes[513]==125);
+        assert(!memcmp(live.bytes+256,live.bytes+768,512));
+    }
     uint32_t gen=99;
     assert(scan_slots(image,&gen) && gen==0);
     SaveClock clock={0};
     uint32_t start=UINT32_MAX-17;
     assert(!snapshot_due(&clock,0,start));
-    live_write(&live,RAM_BYTES-1,99);
+    live_write(&live,TEST_BYTES-1,99);
     assert(!snapshot_due(&clock,2,start));
     assert(!snapshot_due(&clock,2,start+QUIET_US-1));
     assert(snapshot_due(&clock,2,start+QUIET_US));
@@ -46,7 +50,7 @@ int main(void) {
     interrupt_copy=false;
     assert(!freeze(&live,2,copy));
     assert(!snapshot_due(&clock,4,0) && snapshot_due(&clock,4,QUIET_US));
-    assert(freeze(&live,4,copy) && copy[0]==42 && copy[RAM_BYTES-1]==99);
+    assert(freeze(&live,4,copy) && copy[0]==42 && copy[TEST_BYTES-1]==99);
     mode=3;
     assert(persist(image,&gen,copy,store) && gen==1 && calls==1);
     clock.saved=4;
@@ -56,6 +60,7 @@ int main(void) {
     mode=0;
     assert(freeze(&live,6,copy) && persist(image,&gen,copy,store) && gen==2);
     assert(image[SLOT_BYTES+META_BYTES]==77);
+    assert(image[SLOT_BYTES+META_BYTES+TEST_BYTES-1]==99);
     assert(image[META_BYTES]==42);
     uint32_t boot;
     assert(scan_slots(image,&boot) && boot==2);
@@ -87,5 +92,5 @@ int main(void) {
     live.sequence=UINT32_MAX-1;
     live_write(&live,1,9);
     assert(published(&live)==0 && freeze(&live,0,copy) && copy[1]==9);
-    puts("PASS 5C.3 isolation, quiet interval, snapshot races, interrupted and corrupt saves, reboot selection");
+    printf("PASS %u-bank isolation, quiet interval, snapshot races, interrupted and corrupt saves, reboot selection\n",TEST_BANKS);
 }

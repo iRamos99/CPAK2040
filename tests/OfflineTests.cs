@@ -102,6 +102,7 @@ internal static class OfflineTests
             return;
         }
         if(args.Length==2 && args[0]=="--emulators") { EmulatorCheck(args[1]); return; }
+        if(args.Length==2 && args[0]=="--phase6-image") { Layout48Tests.VerifyGameImage(args[1]); return; }
         if (args.Length==3)
         {
             byte[] original=OfflinePack.Load(args[0]);

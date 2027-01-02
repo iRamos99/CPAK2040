@@ -62,6 +62,9 @@ static unsigned capture(unsigned pin, uint32_t *dest) {
     sm_config_set_in_pins(&c,0);
     sm_config_set_in_shift(&c,false,true,32);
     sm_config_set_fifo_join(&c,PIO_FIFO_JOIN_RX);
+#ifdef CPAK_BANK_TRACE
+    if(pin) sm_config_set_clkdiv_int_frac(&c,TRACE_BANK_DIV,0);
+#endif
     pio_sm_init(p,0,0,&c);
     p->fdebug=1u<<PIO_FDEBUG_RXSTALL_LSB;
     dma_channel_config cfg=dma_channel_get_default_config(0);
@@ -85,7 +88,7 @@ static unsigned capture(unsigned pin, uint32_t *dest) {
     return status;
 }
 
-#ifdef CPAK_PROMPT
+#if defined(CPAK_PROMPT) || defined(TRACE_REARM)
 #include "prompt.h"
 #endif
 int main(void) {
@@ -121,6 +124,10 @@ int main(void) {
 
 #ifdef CPAK_PROMPT
     prompt_session();
+#elif defined(CPAK_BANK_TRACE)
+    // Arm writes first to retain the cold-start accessory probe.
+    trace.header.status[1]=capture(28,trace.samples[1]);
+    trace.header.status[0]=capture(27,trace.samples[0]);
 #else
     trace.header.status[0]=capture(27,trace.samples[0]);
     trace.header.status[1]=capture(28,trace.samples[1]);

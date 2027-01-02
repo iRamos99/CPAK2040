@@ -131,8 +131,13 @@ internal sealed class Collection45
             Manifest=OfflinePack.Load(ManifestPath);
             PakFiles.Require(Directory.GetFiles(Folder,"*.mpk").Length==45,"Expected exactly 45 MPK slots.");
             PakFiles.Require(Text(Layout)==Text(LayoutBytes()),"Unsupported layout or image sizes.");
-            if(Expanded) PakFiles.Require(Project.InHistory(Folder) || File.Exists(Path.Combine(Folder,"PROJECT.txt")),
-                "Expanded packs require a versioned project.");
+            if(Expanded && !Project.InHistory(Folder) && !File.Exists(Path.Combine(Folder,"PROJECT.txt"))) {
+                var capture=new CardSnapshot(OfflinePack.Load(Path.Combine(Folder,"DEVICE.BIN"),64),
+                    OfflinePack.Load(Path.Combine(Folder,"FLASH.BIN"),CardSnapshot.FlashSize));
+                PakFiles.Require(capture.LayoutWrites && !capture.PendingBatch &&
+                    Files.Select((f,i)=>f.Current.SequenceEqual(capture.Pack(i))).All(match=>match),
+                    "Expanded collection requires a verified capture or project.");
+            }
             foreach(var file in Files) {
                 file.ProjectSlot=true;
                 if(file.Inactive) file.Problem=null;

@@ -6,6 +6,9 @@
 
 #ifdef CPAK_BATCH
 #include "batch.h"
+#ifdef CPAK_USB_LAYOUT
+#include "console45.h"
+#endif
 #ifdef CPAK_UNIFIED
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
@@ -13,7 +16,11 @@
 #ifdef CPAK_CONSOLE45
 #include "console45.h"
 #include "pico/unique_id.h"
+#ifdef CPAK_CONSOLE_LAYOUT
+#define STORAGE_LIMIT SAVE_EXTRA_1
+#else
 #define STORAGE_LIMIT 0x40000
+#endif
 #else
 #define STORAGE_LIMIT SCRATCH
 #endif
@@ -70,7 +77,7 @@ extern void enter_usb(Action mode, unsigned target);
 extern Volume *usb_volume(void);
 
 static Navigation nav;
-#ifndef CPAK_CONSOLE45
+#if !defined(CPAK_CONSOLE45) && !defined(CPAK_USB_LAYOUT)
 static uint8_t images[2][UNIT_BYTES];
 #endif
 static bool flash_fault;
@@ -80,6 +87,7 @@ const uint8_t *flash_at(uint32_t offset) {
     return (const uint8_t *)(XIP_BASE + offset);
 }
 
+#ifndef CPAK_USB_LAYOUT
 static bool load(uint32_t offset, uint8_t *image, uint32_t size) {
     if (size != UNIT_BYTES || offset % UNIT_BYTES || !flash_at(offset)) return false;
     memcpy(image,flash_at(offset),size);
@@ -91,6 +99,7 @@ static bool reject_store(uint32_t offset, const uint8_t *image, uint32_t size) {
     (void)offset; (void)image; (void)size;
     return false;
 }
+#endif
 
 bool store_bank(unsigned bank, const uint8_t *image) {
     Volume *v = usb_volume();
@@ -101,10 +110,25 @@ bool store_bank(unsigned bank, const uint8_t *image) {
 }
 
 static void run(void) {
-#ifdef CPAK_CONSOLE45
+#if defined(CPAK_CONSOLE45) && !defined(CPAK_CONSOLE_LAYOUT)
     uint8_t *images[2];
     console_usb_buffers(images);
 #endif
+#ifdef CPAK_USB_LAYOUT
+    const uint8_t *flash=(const uint8_t *)XIP_BASE;
+    Configuration c;
+    unsigned selected;
+    bool pending=batch_pending(flash);
+    if(!batch_layout_state(flash,&c,&selected)) return;
+    bool return_usb=watchdog_caused_reboot() && watchdog_hw->scratch[0]==USB_RETURN_MAGIC;
+    watchdog_hw->scratch[0]=0;
+    if(pending || return_usb) {
+        enter_usb(MAINTENANCE,selected);
+        return;
+    }
+    NavigationIO io={.config={read_page,replace_page}};
+    if(!nav_start(&nav,io,USB_MAX_SPAN,NULL,NULL,0,millis_now())) return;
+#else
     NavigationIO io = {{read_page,replace_page},load,reject_store};
     if (!nav_start(&nav,io,1,images[0],images[1],UNIT_BYTES,millis_now()) ||
         nav.config.generation != STANDARD_GENERATION) return;
@@ -118,6 +142,7 @@ static void run(void) {
         if(nav.status==MIRRORED) enter_usb(MAINTENANCE,nav.choice.bank);
         return;
     }
+#endif
 #endif
 #ifdef CPAK_UNIFIED
     bool released=false;
@@ -190,6 +215,10 @@ int main(void) {
         else if(console_clean((const uint8_t *)XIP_BASE)) run();
     }
     for(;;) gpio_put(LED_PIN,(time_us_32()>>17)&1);
+#elif defined(CPAK_USB_LAYOUT)
+    gpio_init(PICO_VBUS_PIN);
+    gpio_disable_pulls(PICO_VBUS_PIN);
+    if(gpio_get(PICO_VBUS_PIN) && console_clean((const uint8_t *)XIP_BASE)) run();
 #else
     run();
 #endif

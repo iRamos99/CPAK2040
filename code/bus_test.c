@@ -6,6 +6,9 @@
 #include "hardware/pio.h"
 #include "hardware/dma.h"
 #include "bus_test.h"
+#ifdef CPAK_FIXTURE_BANK_TEST
+#include "fixture_bank.h"
+#endif
 #include <stdio.h>
 
 static uint32_t samples[SAMPLES];
@@ -192,7 +195,41 @@ static bool hold_idle_low(void) {
     return completed;
 }
 
+#ifdef CPAK_FIXTURE_BANK_TEST
+static bool bank_burst(unsigned value, unsigned count, bool mixed) {
+    for(unsigned i=0;i<count;i++) {
+        unsigned byte=mixed && i==15 ? value^1u : value;
+        if(!stdio_usb_connected() || cycle(DESELECTED_WRITE,i,byte,123)!=byte) return false;
+        busy_wait_us_32(24);
+    }
+    return true;
+}
+
+static bool bank_markers(unsigned value) {
+    return check(0,0,500,value,cycle(READ_CYCLE,0,0,500)) &&
+           check(0,RAM_BYTES-1,500,value,cycle(READ_CYCLE,RAM_BYTES-1,0,500));
+}
+
+static bool bank_test(void) {
+    const unsigned address=0x1234;
+    if(!bank_burst(0,FIXTURE_BANK_BYTES,false) || !bank_markers(FIXTURE_BANK_0) ||
+       cycle(WRITE_CYCLE,address,0x31,500)!=0x31) return false;
+    if(!bank_burst(1,FIXTURE_BANK_BYTES-1,false) || !bank_markers(FIXTURE_BANK_0) ||
+       !bank_burst(1,FIXTURE_BANK_BYTES,true) || !bank_markers(FIXTURE_BANK_0) ||
+       !bank_burst(0xfe,FIXTURE_BANK_BYTES,false) || !bank_markers(FIXTURE_BANK_0)) return false;
+    puts("BANKTEST incomplete, mixed and FE bursts left bank zero selected");
+    if(!bank_burst(1,FIXTURE_BANK_BYTES,false) || !bank_markers(FIXTURE_BANK_1) ||
+       cycle(WRITE_CYCLE,address,0x72,500)!=0x72 ||
+       cycle(READ_CYCLE,address,0,500)!=0x72) return false;
+    if(!bank_burst(0,FIXTURE_BANK_BYTES,false) || !bank_markers(FIXTURE_BANK_0) ||
+       cycle(READ_CYCLE,address,0,500)!=0x31) return false;
+    puts("BANKTEST bank one selected and writable; bank zero retained its own byte");
+    return true;
+}
+#define MASTER_NAME "CPAK-MASTER-BANK"
+#else
 #define MASTER_NAME "CPAK-MASTER-IDLE"
+#endif
 #else
 #define MASTER_NAME "CPAK-MASTER-3"
 #endif
@@ -223,6 +260,13 @@ int main(void) {
         line[n]=0;
         if(!bad && !strcmp(line,"ID")) printf(MASTER_NAME " %s\n",id);
         else if(!bad && !strcmp(line,"BOOTSEL")) reset_usb_boot(0,0);
+#ifdef CPAK_FIXTURE_BANK_TEST
+        else if(!bad && !strcmp(line,"BANKTEST")) {
+            bool ok=clock_get_hz(clk_sys)==125000000 && start() && bank_test();
+            idle();
+            printf("DONE BANKTEST %s\n",ok?"PASS":"FAIL");
+        }
+#endif
 #ifdef CPAK_FIXTURE_IDLE
         else if(!bad && (!strcmp(line,"READPAK") || !strcmp(line,"IDLELOW"))) {
             bool ok=clock_get_hz(clk_sys)==125000000 && start();

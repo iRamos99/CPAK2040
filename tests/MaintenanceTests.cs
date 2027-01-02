@@ -17,6 +17,111 @@ internal static class MaintenanceTests
         Put(r,40,CardSnapshot.Crc(b,0,b.Length));
         Put(r,60,CardSnapshot.Crc(r,0,60));
     }
+    static void LayoutRecord(byte[] image,int offset,uint generation,byte[] masks,int? selected=null)
+    {
+        var page=Enumerable.Repeat((byte)255,256).ToArray();
+        Encoding.ASCII.GetBytes(selected.HasValue?"SEL\x01":"LAY\x01").CopyTo(page,0);
+        Put(page,4,generation);
+        masks.CopyTo(page,8);
+        if(selected.HasValue) page[13]=(byte)selected.Value;
+        Put(page,252,CardSnapshot.Crc(page,0,252));
+        page.CopyTo(image,offset);
+    }
+
+    static void TestLayoutPush(string root,byte[] template,Collection45 standard)
+    {
+        var image=(byte[])template.Clone();
+        var masks=CardSnapshot.ProjectMasks(standard);
+        for(int i=0;i<45;i++) standard.Files[i].Current.CopyTo(image,CardSnapshot.Start+i*32768);
+        LayoutRecord(image,0x95000,1,masks);
+        LayoutRecord(image,0x96000,1,masks);
+        LayoutRecord(image,0x97000,1,masks,2);
+        var report=new byte[64];
+        Encoding.ASCII.GetBytes("CPAK46U1LAYTEST1").CopyTo(report,0);
+        uint[] fields={2097152,0x98000,32768,45,1,2,0,15};
+        for(int i=0;i<fields.Length;i++) Put(report,16+i*4,fields[i]);
+        report[48]=1;
+        Seal(report,image);
+        var before=new CardSnapshot(report,image);
+        string capture=before.Save(root);
+        var project=Project.Create(Path.Combine(root,"layout-usb"),"USB layout",new Collection45(capture));
+        Pairing.Bind(project.Project,before.Board,"USB layout fixture",true);
+        var initial=project.Project.Head;
+        for(int folder=0;folder<2;folder++) {
+            var layout=new OfflineLayout(project.Files.Skip(folder*9).Take(9).ToArray());
+            layout.Merge(0);
+            if(folder==0) layout.Merge(0);
+            foreach(var edit in layout.Edits()) edit.Key.Current=edit.Value;
+        }
+        SaveSession.Commit(project,project.Files,null);
+        project=new Collection45(project.Folder);
+        Check(project.Trusted && project.Expanded);
+        var preview=new PushPreview(before,project,capture);
+        Check(preview.LayoutChange && !preview.Blocked && preview.Run(before,project).Contains("Simulation passed"));
+        var sender=new BatchSender(before,project,capture);
+        var hello=new byte[64];
+        Encoding.ASCII.GetBytes("HID1").CopyTo(hello,0);
+        hello[8]=1;
+        Array.Copy(report,8,hello,16,8);
+        Array.Copy(report,40,hello,24,4);
+        Put(hello,60,CardSnapshot.Crc(hello,0,60));
+        var target=CardSnapshot.ProjectMasks(project);
+        Check(target[0]==0xf9 && target[1]==0xfd);
+        var units=CardSnapshot.ProjectUnits(project,target);
+        var changed=Enumerable.Range(0,45).Where(i=>!units[i].SequenceEqual(before.Unit(i))).ToArray();
+        byte[] plan=new byte[256];
+        int pos=0;
+        using(var stream=File.Create(".build/batch-layout.frames")) {
+            stream.Write(image,0,image.Length);
+            sender.Send(hello,frame=>{
+                stream.Write(frame,0,64);
+                if(frame[0]==1) {
+                    Array.Copy(frame,16,plan,pos,frame[2]);
+                    pos+=frame[2];
+                }
+                var ack=(byte[])frame.Clone();
+                ack[1]=(byte)(frame[0]==5?45:changed.FirstOrDefault(i=>i>frame[1]));
+                if(frame[0]==2) ack[1]=(byte)changed[0];
+                if(frame[0]==4 && frame[1]==changed.Last()) ack[1]=45;
+                Put(ack,60,CardSnapshot.Crc(ack,0,60));
+                return ack;
+            },i=>{});
+            foreach(var unit in units) stream.Write(unit,0,unit.Length);
+        }
+        var result=(byte[])image.Clone();
+        for(int i=0;i<45;i++) units[i].CopyTo(result,CardSnapshot.Start+i*32768);
+        LayoutRecord(result,0x95000,2,target);
+        LayoutRecord(result,0x96000,2,target);
+        LayoutRecord(result,0x97000,2,target,0);
+        var pending=(byte[])result.Clone();
+        plan.CopyTo(pending,0x94000);
+        var pendingReport=(byte[])report.Clone();
+        pendingReport[48]=2;
+        Seal(pendingReport,pending);
+        var recovery=new CardSnapshot(pendingReport,pending);
+        Check(new BatchSender(recovery,project,recovery.Save(root)).Resume);
+        Put(report,32,2);
+        Put(report,36,0);
+        report[48]=3;
+        Seal(report,result);
+        var after=new CardSnapshot(report,result);
+        before.CheckReconnect(after,project);
+        var expandedCapture=new Collection45(after.Save(root));
+        Check(expandedCapture.Trusted && after.Differences(expandedCapture).Length==0);
+        Check(Project.Create(Path.Combine(root,"layout-captured"),"Captured",expandedCapture).Trusted);
+        Pairing.Bind(project.Project,after.Board,"USB layout fixture",true);
+        var original=project.Project.Read(initial).Snapshot;
+        foreach(var file in project.Files.Select((f,i)=>new {File=f,Index=i}))
+            file.File.Current=original.Files[file.Index].Current;
+        SaveSession.Commit(project,project.Files,null);
+        var restored=new Collection45(project.Folder);
+        Check(!restored.Expanded && !new PushPreview(after,restored,after.Save(root)).Blocked);
+        result[CardSnapshot.Start+32768]^=1;
+        Seal(report,result);
+        var drift=new CardSnapshot(report,result);
+        Check(drift.Changes(restored,Pairing.Load(restored.Project)).Values.All(x=>x==CardSnapshot.Difference.Conflict));
+        Console.WriteLine("PASS 64/96 KiB layout push, recovery capture, logical readback, conflict guard and saved layout rollback");
+    }
     internal static void Live(string before)
     {
         var card=CardSnapshot.Capture();
@@ -218,6 +323,7 @@ internal static class MaintenanceTests
         Check(full.Count==45 && full.Run(first,project).Contains("Simulation passed"));
         Check(first.Differences(new Collection45(capture.Folder)).Length==0 && Pairing.Load(project.Project).Verified==pair.Verified);
         Console.WriteLine("PASS simulated 0/1/45, stale project, drift, conflicts, interruptions and duplicate commands");
+        TestLayoutPush(root,first.Flash,project);
         for(int i=0;i<45;i++) image[0x98000+i*32768]++;
         Seal(report,image);
         Check(new CardSnapshot(report,image).Differences(project).Length==45);

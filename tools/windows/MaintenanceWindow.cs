@@ -95,8 +95,9 @@ internal sealed partial class MaintenanceWindow : Form
     {
         card=read;
         folder=saved;
-        report.Text="Board   "+card.Board+"    /    Active   "+PakFiles.Name(card.Selected)+
-            "\r\nCapture format   "+(card.Unified?"4.6 unified":"4.4A")+"   •   Layout 1   •   45 standard packs\r\nVerified capture   "+saved+"\r\n";
+        report.Text="Board   "+card.Board+"    /    Active   "+card.ActiveName+
+            "\r\nCapture format   "+(card.LayoutWrites?"Phase 6 USB layout":card.Unified?"4.6 unified":"4.4A")+
+            "   •   Layout "+card.Generation+"   •   "+card.LogicalCount+" packs\r\nVerified capture   "+saved+"\r\n";
         if(card.PendingBatch) report.AppendText("Recovery required. Open the original paired revision and use Push to review a resume.\r\n");
         alias.Text="Pico "+card.Board.Substring(12);
         if(open==null || open.Project==null) return;
@@ -110,7 +111,7 @@ internal sealed partial class MaintenanceWindow : Form
             alias.Text=binding.Alias;
         }
         report.AppendText("\r\n"+project.Project.Name+"    /    "+(binding==null?"Unpaired":"Paired")+"\r\n");
-        foreach(string line in card.Comparison(project,binding)) report.AppendText(line+"\r\n");
+        if(!card.PendingBatch) foreach(string line in card.Comparison(project,binding)) report.AppendText(line+"\r\n");
     }
     bool busy;
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -207,7 +208,7 @@ internal sealed partial class MaintenanceWindow : Form
 #if CPAK_STUDIO
             pushVerified=true;
 #endif
-            report.AppendText("\r\nVerified all 45 packs, selection and layout.\r\nPost-write capture   "+folder);
+            report.AppendText("\r\nVerified all "+next.LogicalCount+" packs, selection and layout.\r\nPost-write capture   "+folder);
         } catch(Exception e) {
             MessageBox.Show(this,e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         } finally {
@@ -299,6 +300,7 @@ internal sealed partial class MaintenanceWindow : Form
         var binding=Pairing.Load(saved.Project);
         PakFiles.Require(card!=null && binding!=null && binding.Board==card.Board,"Capture and pair the project first.");
         PakFiles.Require(!card.PendingBatch,"Finish recovery before pulling packs.");
+        PakFiles.Require(card.Masks.SequenceEqual(CardSnapshot.ProjectMasks(saved)),"Back up as project to pull a different layout.");
         var snapshot=new Collection45(folder);
         PakFiles.Require(card.Differences(snapshot).Length==0,"Saved capture changed.");
         var changes=card.Changes(saved,binding);

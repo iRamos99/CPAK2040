@@ -22,8 +22,78 @@ bool batch_pending(const uint8_t *flash) {
     return !erased(flash+LOG_A,2*LAYOUT_SECTOR);
 }
 static bool valid(const uint8_t *p) {
+#ifdef CPAK_USB_LAYOUT
+    return (!memcmp(p,"CPB1",4) || !memcmp(p,"CPB2",4)) && word(p+252)==batch_crc(p,252);
+#else
     return !memcmp(p,"CPB1",4) && word(p+252)==batch_crc(p,252);
+#endif
 }
+#ifdef CPAK_USB_LAYOUT
+static bool layout_batch(const uint8_t *p) { return !memcmp(p,"CPB2",4); }
+
+static bool plan_layout(const uint8_t *p,bool next,Configuration *c,unsigned *selected) {
+    *c=(Configuration){.generation=word(p+(next?216:220)),.layout.max_span=USB_MAX_SPAN};
+    memcpy(c->layout.starts,p+(next?224:229),LAYOUT_FOLDERS);
+    *selected=p[next?234:34];
+    PackSpan pack;
+    return c->generation && layout_selection(&c->layout,*selected,&pack);
+}
+
+static bool current_layout(const uint8_t *flash,Configuration *c,unsigned *selected) {
+    const uint8_t *stored=flash+LAYOUT_BASE;
+    *c=(Configuration){.generation=word(stored+4),.layout.max_span=USB_MAX_SPAN};
+    memcpy(c->layout.starts,stored+8,LAYOUT_FOLDERS);
+    if(!c->generation || !layout_valid(&c->layout)) return false;
+    uint8_t page[CONFIG_PAGE];
+    config_encode_page(page,c,TOTAL_UNITS);
+    if(memcmp(page,stored,sizeof page) || memcmp(page,stored+LAYOUT_SECTOR,sizeof page)) return false;
+    stored=flash+SELECTION_BASE;
+    *selected=0;
+    PackSpan pack;
+    if(layout_selection(&c->layout,stored[13],&pack)) {
+        config_encode_page(page,c,pack.first);
+        if(!memcmp(page,stored,sizeof page)) *selected=pack.first;
+    }
+    return true;
+}
+
+bool batch_layout_state(const uint8_t *flash,Configuration *config,unsigned *selected) {
+    for(unsigned at=LOG_A;at<=LOG_B;at+=LAYOUT_SECTOR) {
+        const uint8_t *page=flash+at;
+        if(layout_batch(page) && valid(page)) return plan_layout(page,false,config,selected);
+    }
+    return current_layout(flash,config,selected);
+}
+
+static bool layout_approved(Batch *b,bool resume) {
+    Configuration before,after;
+    unsigned old,selected;
+    if(!plan_layout(b->plan,false,&before,&old) || !plan_layout(b->plan,true,&after,&selected)) return false;
+    bool changing=memcmp(before.layout.starts,after.layout.starts,LAYOUT_FOLDERS)!=0;
+    PackSpan owner;
+    if((changing && before.generation==UINT32_MAX) || after.generation!=before.generation+changing ||
+       !layout_owner(&after.layout,old,&owner) || selected!=owner.first) return false;
+    if(resume) return true;
+    Configuration actual;
+    return current_layout(b->flash,&actual,&selected) && old==selected &&
+           actual.generation==before.generation && !memcmp(actual.layout.starts,before.layout.starts,LAYOUT_FOLDERS);
+}
+
+static bool publish_layout(Batch *b) {
+    if(word(b->plan+216)==word(b->plan+220)) return true;
+    Configuration c;
+    unsigned selected;
+    if(!plan_layout(b->plan,true,&c,&selected)) return false;
+    const unsigned offsets[]={LAYOUT_BASE,LAYOUT_BASE+LAYOUT_SECTOR,SELECTION_BASE};
+    for(unsigned i=0;i<3;i++) {
+        unsigned at=offsets[i];
+        config_encode_page(b->stage,&c,i==2?selected:TOTAL_UNITS);
+        if(memcmp(b->flash+at,b->stage,CONFIG_PAGE) &&
+           (!b->replace(at,b->stage,CONFIG_PAGE) || memcmp(b->flash+at,b->stage,CONFIG_PAGE))) return false;
+    }
+    return true;
+}
+#endif
 static bool target(const Batch *b,unsigned i) {
     return b->plan[28+i/8] & (1u<<(i%8));
 }
@@ -46,6 +116,17 @@ static bool arm(Batch *b,const uint8_t *p) {
         }
     }
     if(!resume && batch_pending(b->flash)) return false;
+#ifdef CPAK_USB_LAYOUT
+    bool layout=layout_batch(b->plan);
+    if(layout) {
+        if(!layout_approved(b,resume)) return false;
+    } else {
+        Configuration current;
+        unsigned selected;
+        if(!current_layout(b->flash,&current,&selected) || current.generation!=1 ||
+           !erased(current.layout.starts,LAYOUT_FOLDERS)) return false;
+    }
+#endif
     unsigned count=0;
     for(unsigned i=0;i<TOTAL_UNITS;i++) {
         bool same=matches(b,i,b->flash+UNIT_BASE+i*UNIT_BYTES);
@@ -54,7 +135,11 @@ static bool arm(Batch *b,const uint8_t *p) {
             count++;
         } else if(!same) return false;
     }
-    if(!count) return false;
+    if(!count
+#ifdef CPAK_USB_LAYOUT
+       && !(layout && word(b->plan+216)!=word(b->plan+220))
+#endif
+       ) return false;
     b->offline=true;
     // Both manifests must be durable before touching a pack.
     for(unsigned at=LOG_A;at<=LOG_B;at+=LAYOUT_SECTOR)
@@ -82,6 +167,9 @@ static bool command(Batch *b,const uint8_t *f) {
     if(op==5 && !n && !i && b->next==TOTAL_UNITS) {
         for(unsigned j=0;j<TOTAL_UNITS;j++)
             if(!matches(b,j,b->flash+UNIT_BASE+j*UNIT_BYTES)) return false;
+#ifdef CPAK_USB_LAYOUT
+        if(layout_batch(b->plan) && !publish_layout(b)) return false;
+#endif
         memset(b->stage,255,PLAN_SIZE);
         return b->replace(LOG_A,b->stage,PLAN_SIZE) && b->replace(LOG_B,b->stage,PLAN_SIZE)
             && !batch_pending(b->flash);

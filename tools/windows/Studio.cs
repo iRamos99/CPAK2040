@@ -153,7 +153,7 @@ internal sealed partial class Desk
             else if(legacy) backup=d.LegacyDevice;
             var menu=new ContextMenu {Tag=mode,PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
             if(mode=="Unified USB") {
-                AddMenuItem(menu,"Manage device...",d.Backup!=null && d.Backup.Expanded?null:(Action)d.Maintenance);
+                AddMenuItem(menu,"Manage device...",d.Maintenance);
             } else {
                 AddMenuItem(menu,"Maintenance...",maintenance?(Action)d.Maintenance:null);
                 AddMenuItem(menu,maintenance?"Project backup / restore...":"Backup / single restore...",backup);
@@ -229,8 +229,8 @@ internal sealed partial class Desk
             if(deviceMenu!=null && deviceMenu.IsOpen && !Equals(deviceMenu.Tag,mode)) deviceMenu.IsOpen=false;
             deviceLabel.Text="Device   "+(mode=="Offline"?"Offline":mode=="Multiple"?"Multiple":"Connected")+"  \u2304";
             Tone(deviceLabel,mode=="Offline"?"Muted":mode=="Multiple"?"Warn":"Good");
-            push.ToolTip=d.Backup!=null && d.Backup.Expanded?"Expanded layouts are offline only":"Review a push before writing";
-            push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && !d.Backup.Expanded && d.PendingCount==0;
+            push.ToolTip="Review a push before writing";
+            push.IsEnabled=(mode=="Unified USB" || mode=="Maintenance") && d.historyButton.Enabled && d.PendingCount==0;
         }
         void Palette()
         {
@@ -321,7 +321,7 @@ internal sealed partial class Desk
             revision.Text=project==null?"CPAK2040    /    1.0 RC1":"Revision   "+System.Text.Encoding.ASCII.GetString(project.Head,0,8);
             summary.MaxWidth=360;
             summary.Text=d.Backup==null?"No project open":!d.Backup.Trusted?"Recovery only    "+d.Backup.Error:
-                (d.Backup.Expanded?"Offline only · "+d.Backup.Files.Count(f=>!f.Inactive)+" packs":"45 packs")+"     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";
+                d.Backup.Files.Count(f=>!f.Inactive)+" packs     /     "+d.Backup.Files.Count(x=>x.Changed)+" modified";
             summary.ToolTip=summary.Text;
             int count=d.PendingCount;
             pending.Text=count==0?"No unsaved changes":count+" unsaved file"+(count==1?"":"s");

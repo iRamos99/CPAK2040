@@ -186,7 +186,6 @@ internal sealed partial class Desk : Form
     void OpenMaintenance(bool projectTools,bool startPush=false)
     {
         if(!ResolvePending()) return;
-        if(Backup!=null && Backup.Expanded) Backup.RequireStandard();
         using(var window=new MaintenanceWindow(this,Backup,projectTools,startPush)) {
             window.ShowDialog(this);
             if(window.CreatedFolder!=null) {
