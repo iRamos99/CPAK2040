@@ -17,12 +17,31 @@ internal sealed class PakManager : Form
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+#if CPAK_V02
+        bool first;
+        using(var instance=new System.Threading.Mutex(true,"Local\\CPAK2040-Workspace-43",out first))
+        {
+            if(!first) { MessageBox.Show("Another Pack Manager is running. Close it before opening this version."); return; }
+            using(var window=new Desk())
+            {
+                try { Journal.Prompt(window); }
+                catch(Exception error) { MessageBox.Show(error.Message,"Save recovery"); return; }
+                if(!File.Exists(Journal.Pending)) {
+#if CPAK_STUDIO
+                    window.StartStudio();
+#endif
+                    Application.Run(window);
+                }
+            }
+        }
+#else
         Application.Run(new PakManager());
+#endif
     }
 
-    PakManager()
+    internal PakManager()
     {
-        Text = "CPAK2040  |  Pack Manager";
+        Text = "CPAK2040  |  Pack Manager " + PakFiles.Version;
         Font = new Font("Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = Color.White;
@@ -30,7 +49,7 @@ internal sealed class PakManager : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        Label title = new Label { Text = "CPAK2040", Font = new Font("Segoe UI", 19, FontStyle.Bold),
+        Label title = new Label { Text = "CPAK2040 " + PakFiles.Version, Font = new Font("Segoe UI", 19, FontStyle.Bold),
                                   ForeColor = Color.FromArgb(15, 82, 88) };
         Place(title, 24, 18, 340, 44);
         Button refresh = new Button { Text = "Refresh drive" };
@@ -39,7 +58,7 @@ internal sealed class PakManager : Form
         status.ForeColor = Color.FromArgb(24, 53, 68);
         Place(status, 24, 80, 560, 34);
         Place(details, 24, 119, 560, 81);
-        backup.Text = "Back up all 40";
+        backup.Text = "Back up all " + PakFiles.Count;
         restore.Text = "Restore an MPK...";
         verify.Text = "Verify restore";
         Place(backup, 24, 207, 175, 44);
@@ -59,6 +78,13 @@ internal sealed class PakManager : Form
         backup.Click += delegate { Run(BackupAll); };
         restore.Click += delegate { Run(RestoreOne); };
         verify.Click += delegate { Run(Verify); };
+#if CPAK_V02
+        FormClosing+=delegate(object sender,FormClosingEventArgs e) {
+            if(expected!=null && MessageBox.Show(this,"Verification is pending. Close and lose the pending comparison?",
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                e.Cancel=true;
+        };
+#endif
         Shown += delegate { Run(RefreshDrive); };
     }
 
@@ -98,7 +124,7 @@ internal sealed class PakManager : Form
     {
         DisableActions();
         var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable &&
-            d.IsReady && d.VolumeLabel == "CPAK2040").ToArray();
+            d.IsReady && d.VolumeLabel == PakFiles.Label).ToArray();
         if (drives.Length != 1)
         {
             status.Text = drives.Length == 0 ? "Waiting for CPAK2040" : "Multiple devices found";
@@ -112,7 +138,7 @@ internal sealed class PakManager : Form
         status.Text = root + (reading ? "   Backup mode" : "   Restore mode   /   " + PakFiles.Name(bank));
         details.Text = expected != null ? "Pending verification for " + PakFiles.Name(pending) +
             ". Use backup mode on the same Pico, then click Verify restore." :
-            reading ? "Save all 40 packs to a new folder with SHA-256 checksums. Each copy is checked after writing." :
+            reading ? "Save all " + PakFiles.Count + " packs to a new folder with SHA-256 checksums. Each copy is checked after writing." :
             "Choose a 32 KiB MPK. The destination is set on the Pico. You will review the destination and save a local copy of the current pack before writing.";
         backup.Enabled = reading;
         restore.Enabled = !reading && expected == null;
@@ -142,14 +168,14 @@ internal sealed class PakManager : Form
 
     void BackupAll()
     {
-        string parent = Folder("Choose where to save a new folder containing all 40 packs.");
+        string parent = Folder("Choose where to save a new folder containing all " + PakFiles.Count + " packs.");
         if (parent == null) return;
         UseWaitCursor = true;
         CheckDrive();
         string folder = PakFiles.Save(parent, "CPAK2040", 0, PakFiles.Count,
             i => PakFiles.Read(Path.Combine(root, PakFiles.Name(i))));
         CheckDrive();
-        MessageBox.Show(this, "Verified 40 backup files in\n" + folder, Text);
+        MessageBox.Show(this, "Verified " + PakFiles.Count + " backup files in\n" + folder, Text);
     }
 
     void RestoreOne()

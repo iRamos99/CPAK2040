@@ -9,15 +9,30 @@ unsigned destination(unsigned bank, Action a) {
     return bank;
 }
 
-Action sample(Button *b, bool raw, uint32_t now) {
+static Action decode_gesture(Button *b, bool raw, uint32_t now, bool configurable) {
+    unsigned short_limit = configurable ? 4u : 3u;
     // A raw press already underway at expiry reserves the sequence until
     // debounced or rejected. At the exact deadline a new sequence starts.
     Action result = NONE;
-    if (!b->down && !b->raw && b->count &&
-        now - b->released >= (b->held_long ? LONG_GAP : SHORT_GAP)) {
+    // A subsequent edge can bounce across the deadline. In the configurable
+    // decoder, require stable up time before treating that press as noise.
+    unsigned gap=b->held_long ? LONG_GAP : SHORT_GAP;
+#ifdef CPAK_UNIFIED
+    if(configurable) gap=SHORT_GAP;
+#endif
+    bool settled = !configurable || now - b->edge >= DEBOUNCE_MS;
+    if (settled && !b->down && !b->raw && b->count &&
+        now - b->released >= gap) {
         if (!b->invalid) {
-            if (b->held_long) result = b->count == 1 ? BACKUP : RESTORE;
-            else result = b->count == 1 ? NEXT : b->count == 2 ? FORWARD : BACK;
+#ifdef CPAK_UNIFIED
+            if(configurable && b->held_long) result=MAINTENANCE;
+            else
+#endif
+            if (b->held_long) result = b->count == 1 ? BACKUP : b->count == 2 ? RESTORE : MAINTENANCE;
+            else if (b->count == 1) result = NEXT;
+            else if (b->count == 2) result = FORWARD;
+            else if (b->count == 3) result = BACK;
+            else result = COMPAT;
         }
         b->count = 0;
         b->invalid = false;
@@ -30,21 +45,44 @@ Action sample(Button *b, bool raw, uint32_t now) {
     b->down = raw;
     if (raw) {
         b->pressed = now;
+#ifdef CPAK_UNIFIED
+        if(configurable) b->pressed=b->edge+DEBOUNCE_MS;
+#endif
     } else {
         bool long_press = now - b->pressed >= HOLD_MS;
+#ifdef CPAK_UNIFIED
+        if(configurable) {
+            // raw release edge and debounced press use matching debounce offsets
+            uint32_t duration=b->edge+DEBOUNCE_MS-b->pressed;
+            long_press=duration>=USB_HOLD_MS;
+            if((!long_press && duration>=TAP_LIMIT_MS) || (long_press && b->count)) b->invalid=true;
+        }
+#endif
         if (b->count && b->held_long != long_press) b->invalid = true;
         b->held_long = long_press;
-        if (b->count < 4) ++b->count;
-        if (b->count > (long_press ? 2u : 3u)) b->invalid = true;
+        if (b->count <= short_limit) ++b->count;
+        if (b->count > (long_press ? (configurable ? 3u : 2u) : short_limit)) b->invalid = true;
         b->released = now;
     }
     return result;
 }
 
+Action sample(Button *b, bool raw, uint32_t now) {
+    return decode_gesture(b, raw, now, false);
+}
+
+Action sample_configurable(Button *b, bool raw, uint32_t now) {
+    return decode_gesture(b, raw, now, true);
+}
+
+void indicate_logical(Led *l, unsigned folder, unsigned pack, Action a, uint32_t now) {
+    bool fast = a == NEXT || a == COMPAT;
+    *l = (Led){now, fast ? pack + 1 : folder + 1,
+               fast ? FAST : SLOW, a == NONE ? pack + 1 : 0};
+}
+
 void indicate(Led *l, unsigned bank, Action a, uint32_t now) {
-    unsigned pack = bank % PACKS_PER_FOLDER + 1;
-    *l = (Led){now, a == NEXT ? pack : bank / PACKS_PER_FOLDER + 1,
-               a == NEXT ? FAST : SLOW, a == NONE ? pack : 0};
+    indicate_logical(l, bank / PACKS_PER_FOLDER, bank % PACKS_PER_FOLDER, a, now);
 }
 
 bool light(const Led *l, bool busy, uint32_t now) {

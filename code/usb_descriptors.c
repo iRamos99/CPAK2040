@@ -70,6 +70,15 @@ tusb_desc_device_t const desc_device =
 // Application return pointer to descriptor
 uint8_t const * tud_descriptor_device_cb(void)
 {
+#ifdef CPAK_BATCH
+  extern char usb_serial[];
+  static tusb_desc_device_t disk;
+  if(usb_serial[20]!='M' && usb_serial[20]!='U') {
+    disk=desc_device;
+    disk.idProduct=0x4002;
+    return (uint8_t const *)&disk;
+  }
+#endif
   return (uint8_t const *) &desc_device;
 }
 
@@ -161,6 +170,21 @@ uint8_t const* tud_descriptor_other_speed_configuration_cb(uint8_t index)
 #endif // highspeed
 
 
+#ifdef CPAK_BATCH
+static const uint8_t hid_report[]={
+  0x06,0x00,0xff,0x09,0x01,0xa1,0x01,0x15,0,0x26,255,0,
+  0x75,8,0x95,64,0x09,2,0xb1,2,0xc0
+};
+uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) {
+  (void)instance;
+  return hid_report;
+}
+static const uint8_t maintenance_config[]={
+  TUD_CONFIG_DESCRIPTOR(1,2,0,CONFIG_TOTAL_LEN+TUD_HID_DESC_LEN,0,100),
+  TUD_MSC_DESCRIPTOR(0,3,EPNUM_MSC_OUT,EPNUM_MSC_IN,64),
+  TUD_HID_DESCRIPTOR(1,0,HID_ITF_PROTOCOL_NONE,sizeof hid_report,0x82,64,5)
+};
+#endif
 // Invoked when received GET CONFIGURATION DESCRIPTOR
 // Application return pointer to descriptor
 // Descriptor contents must exist long enough for transfer to complete
@@ -172,6 +196,10 @@ uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
   // Although we are highspeed, host may be fullspeed.
   return (tud_speed_get() == TUSB_SPEED_HIGH) ?  desc_hs_configuration : desc_fs_configuration;
 #else
+#ifdef CPAK_BATCH
+  extern char usb_serial[];
+  if(usb_serial[20]=='M' || usb_serial[20]=='U') return maintenance_config;
+#endif
   return desc_fs_configuration;
 #endif
 }
@@ -181,12 +209,20 @@ uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
 //--------------------------------------------------------------------+
 
 // array of pointer to string descriptors
+#ifdef CPAK_V02
+extern char usb_serial[];
+#endif
 char const* string_desc_arr [] =
 {
   (const char[]) { 0x09, 0x04 }, // 0: is supported language is English (0x0409)
   "TinyUSB",                     // 1: Manufacturer
+#ifdef CPAK_V02
+  "CPAK2040 v0.2",
+  usb_serial,
+#else
   "TinyUSB Device",              // 2: Product
   "RPI-RP2",                     // 3: MSC Interface
+#endif
 };
 
 static uint16_t _desc_str[32];
@@ -206,7 +242,7 @@ uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t langid)
   }else
   {
     // Note: the 0xEE index string is a Microsoft OS 1.0 Descriptors.
-    // https://docs.microsoft.com/en-us/windows-hardware/drivers/usbcon/microsoft-defined-usb-descriptors
+    // https://docs2.microsoft.com/en-us/windows-hardware/drivers/usbcon/microsoft-defined-usb-descriptors
 
     if ( !(index < sizeof(string_desc_arr)/sizeof(string_desc_arr[0])) ) return NULL;
 
