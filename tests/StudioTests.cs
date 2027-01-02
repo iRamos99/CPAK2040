@@ -359,6 +359,7 @@ internal sealed partial class MaintenanceWindow
             var blank=(byte[])image.Clone();
             var info=(byte[])report.Clone();
             info[8]=99;
+            info[44]=(byte)(SetupFirmware.ExpandedRelease?15:7);
             for(int i=CardSnapshot.Start;i<blank.Length;i++) blank[i]=255;
             var runtime=SetupFirmware.Image(true);
             for(int i=0;i<runtime.Length/512;i++) Buffer.BlockCopy(runtime,512*i+32,blank,256*i,256);

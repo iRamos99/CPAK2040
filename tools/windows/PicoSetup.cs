@@ -159,7 +159,7 @@ internal sealed partial class Desk
                 Say("Set up a new Pico","Ink",22);
                 BoardDiagram();
                 Say("Use one original 2 MiB Raspberry Pi Pico (RP2040) and a USB data cable. Locate BOOTSEL beside the USB connector and the onboard LED.");
-                Say("1.0 RC1 console firmware is pending hardware validation. Disconnect the controller and all other Picos before USB use.","Warn");
+                Say("Use a genuine Raspberry Pi Pico. Disconnect the controller and all other Picos before USB use.","Warn");
                 Say("For a used or unknown board, cancel and verify a backup before considering any firmware change.");
                 RequireConsent("This is a new Pico with no existing saves.");
                 status.Text="Two installations, each requiring your approval. No downloads needed.";
@@ -169,7 +169,7 @@ internal sealed partial class Desk
                 Say(runtime?"Install runtime firmware":"Initialize storage layout","Ink",22);
                 Say(runtime?"Reconnect the same Pico while holding BOOTSEL.":"Hold BOOTSEL while plugging the Pico into USB.");
                 Say("Release when RPI-RP2 appears. Cancel any Windows repair or format prompt.");
-                Say(runtime?"1.0 RC1    /    45 standard packs":"Provisioning utility    /    45 physical units","Blue",16);
+                Say(runtime?SetupFirmware.ReleaseLabel+"    /    45 standard packs at setup":"Provisioning utility    /    45 physical units","Blue",16);
                 Say("Keep USB connected during installation. The drive should disappear as the Pico restarts.","Warn");
                 RequireConsent(runtime?"This is the same Pico that completed initialization.":"I approve one-time provisioning of this new Pico.");
                 Label(next,runtime?"Install firmware":"Initialize Pico");
@@ -186,7 +186,7 @@ internal sealed partial class Desk
             case 4:
                 Say(resume?"Resume new Pico setup":"Connect to Pack Manager","Ink",22);
                 if(resume) {
-                    Say("For a new, unpaired Pico already running 1.0 RC1. Keep CPAK46USB connected. This skips both firmware installations.");
+                    Say("For a new, unpaired Pico already running "+SetupFirmware.ReleaseLabel+". Keep CPAK46USB connected. This skips both firmware installations.");
                     Say("For an existing device, use Manage device instead.","Warn");
                 } else {
                     Example("Example on repeat    /    F01P01 plays once at startup");
@@ -200,7 +200,7 @@ internal sealed partial class Desk
             case 5:
                 Say("Back up as a project","Ink",22);
                 Say("Pico "+card.Board+"    /    F01P01","Good",16);
-                Say("1.0 RC1    /    62.5 MHz flash    /    3 reads matched");
+                Say(SetupFirmware.ReleaseLabel+"    /    62.5 MHz flash    /    3 reads matched");
                 alias.Text="Pico "+card.Board.Substring(12);
                 projectName.Text=alias.Text;
                 foreach(var field in new[]{alias,projectName}) {
@@ -224,7 +224,7 @@ internal sealed partial class Desk
                 break;
             case 7:
                 Say("Project ready","Good",22);
-                Say("Pico "+card.Board+"    /    1.0 RC1");
+                Say("Pico "+card.Board+"    /    "+SetupFirmware.ReleaseLabel);
                 Say("Project    /    "+desk.Backup.Project.Name);
                 Say("45 packs verified against the initial backup. Device selection F01P01.");
                 Say("After push and verification, eject and reconnect normally. Tap once to select P02, wait 5 seconds, then reconnect to confirm F01P02 before console use.","Warn");
@@ -352,6 +352,8 @@ internal sealed partial class Desk
         }
         internal static void VerifyNew(CardSnapshot snapshot)
         {
+            PakFiles.Require(snapshot.LayoutWrites==SetupFirmware.ExpandedRelease && snapshot.Generation==1 &&
+                snapshot.Masks.All(mask=>mask==255),"Initial layout differs from the expected 45 standard Paks.");
             byte[] runtime=SetupFirmware.Image(true);
             for(int i=0;i<runtime.Length/512;i++)
                 for(int j=0;j<256;j++)

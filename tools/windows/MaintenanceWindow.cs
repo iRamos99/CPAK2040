@@ -96,7 +96,7 @@ internal sealed partial class MaintenanceWindow : Form
         card=read;
         folder=saved;
         report.Text="Board   "+card.Board+"    /    Active   "+card.ActiveName+
-            "\r\nCapture format   "+(card.LayoutWrites?"Phase 6 USB layout":card.Unified?"4.6 unified":"4.4A")+
+            "\r\nCapture format   "+(card.LayoutWrites?"Layout-capable unified USB":card.Unified?"4.6 unified":"4.4A")+
             "   •   Layout "+card.Generation+"   •   "+card.LogicalCount+" packs\r\nVerified capture   "+saved+"\r\n";
         if(card.PendingBatch) report.AppendText("Recovery required. Open the original paired revision and use Push to review a resume.\r\n");
         alias.Text="Pico "+card.Board.Substring(12);
@@ -193,7 +193,7 @@ internal sealed partial class MaintenanceWindow : Form
             report.AppendText("\r\nFirmware checks passed. Waiting for fresh USB readback. Do not repeat the push.");
             Text="Verifying all packs";
 #if CPAK_STUDIO
-            if(view!=null) ShowBusy("Waiting for USB to reconnect and verify all 45 packs…");
+            if(view!=null) ShowBusy("Waiting for USB to reconnect and verify the layout and packs…");
 #endif
             var next=await Unified.Reconnect(before,expected);
             var verified=Saved();

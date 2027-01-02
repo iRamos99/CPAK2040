@@ -186,7 +186,7 @@ int main(void) {
 #ifdef CPAK_CONSOLE45
     gpio_init(PICO_VBUS_PIN);
     gpio_disable_pulls(PICO_VBUS_PIN);
-#ifndef CPAK_RELEASE
+#if !defined(CPAK_RELEASE) && !defined(CPAK_RELEASE_EXPANDED)
 #ifdef CPAK_CLONE_C1
     static const uint8_t expected[]={0x50,0x55,0x20,0x78,0xc0,0xc8,0x87,0x9c};
 #else
@@ -195,7 +195,7 @@ int main(void) {
 #endif
     pico_unique_board_id_t id;
     pico_get_unique_board_id(&id);
-#ifdef CPAK_RELEASE
+#if defined(CPAK_RELEASE) || defined(CPAK_RELEASE_EXPANDED)
     // Production boards have distinct flash IDs. Reject the same invalid
     // identities as USB capture. Console storage checks still apply.
     _Static_assert(sizeof id.id==8,"Expected an eight-byte flash ID");

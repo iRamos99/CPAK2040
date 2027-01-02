@@ -2,8 +2,8 @@
 
 ## Version scope
 
-For v0.2 development, follow [the v0.2 specification](docs2/v0.2/README.md) and
-[phased plan](docs2/v0.2/roadmap.md). They supersede the 40-bank counts, fixed
+For v0.2 development, follow the [release layout and test requirements](docs2/release.md#layout-and-release-requirements).
+They supersede the 40-bank counts, fixed
 index arithmetic, three-click ceiling, USB geometry and migration deliverables
 below only for v0.2. Each of five folders has eight configurable 32 KiB units
 and a permanent standard P09. Four short clicks select P09 in the current

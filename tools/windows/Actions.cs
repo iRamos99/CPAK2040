@@ -102,7 +102,8 @@ internal sealed partial class Desk
         historyButton.Enabled=cloneButton.Enabled && Backup.Project!=null;
         if(historyButton.Enabled) {
             leftPath.Text=Backup.Project.Name+"   /   "+Backup.Folder;
-            status.Text="Saved revision "+System.Text.Encoding.ASCII.GetString(Backup.Project.Head,0,9)+"   |   45 packs   |   Device offline";
+            status.Text="Saved revision "+System.Text.Encoding.ASCII.GetString(Backup.Project.Head,0,9)+
+                "   |   "+Backup.Files.Count(f=>!f.Inactive)+" packs   |   Device offline";
         }
         undoButton.Enabled=undo.Count>0;
         saveButton.Enabled=AllFiles().Any(f=>f.Changed);

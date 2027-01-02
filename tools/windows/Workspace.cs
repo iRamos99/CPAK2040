@@ -151,7 +151,7 @@ internal sealed class Collection45
     internal bool Expanded { get { return Files.Any(f=>f.Current!=null && f.Current.Length!=PakFiles.Size); } }
     internal void RequireStandard()
     {
-        PakFiles.Require(Trusted && !Expanded,"Expanded layouts are offline only. Use a standard project for device operations.");
+        PakFiles.Require(Trusted && !Expanded,"This operation requires a verified standard 45-pack project.");
     }
     // Logical names are compact. Empty trailing slots preserve stable journal paths.
     // LAYOUT.txt is independently checked against every image on load.

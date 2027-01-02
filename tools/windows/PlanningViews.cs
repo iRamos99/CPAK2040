@@ -178,7 +178,7 @@ internal sealed class LayoutPreview : PlanningPreview
     internal readonly Button Merge,Split;
     int selected;
     internal LayoutPreview(Desk desk,PackFile[] folder,int initial)
-        :base(desk,"Edit layout",folder[0].Name.Substring(0,3),"Save the layout before pushing it to a Pico with Phase 6 USB firmware.",470,
+        :base(desk,"Edit layout",folder[0].Name.Substring(0,3),"Save the layout before pushing it to a Pico with layout-capable firmware.",470,
             desk.Backup!=null && desk.Backup.Project!=null && desk.Backup.Trusted)
     {
         folderName=folder[0].Name.Substring(0,3);
@@ -215,7 +215,7 @@ internal sealed class LayoutPreview : PlanningPreview
         panel.Children.Add(message);
         var body=new StackPanel();
         body.Children.Add(Card(panel));
-        var note=DialogUI.Txt("Split keeps whole notes on the left where possible. P09 stays fixed. Expanded packs still need N64 testing.","Muted",13);
+        var note=DialogUI.Txt("Split keeps whole notes on the left where possible. P09 stays fixed for games that expect 32 KiB.","Muted",13);
         note.Margin=new Thickness(19,12,16,10);
         body.Children.Add(note);
         Root.Children.Add(new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

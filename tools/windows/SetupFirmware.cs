@@ -7,12 +7,24 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: System.Reflection.AssemblyTitle("CPAK2040 Pack Manager")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+#if CPAK_RC2
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0-rc2")]
+#else
 [assembly: System.Reflection.AssemblyInformationalVersion("1.0.0-rc.1")]
+#endif
 
 internal static class SetupFirmware
 {
     internal const string Provision="977912EC126745008A03668F74CE635A55455CD8F767CD269CC5E6F3E00DBFF4";
+#if CPAK_RC2
+    internal const string Runtime="E6AEA355688203353E8C692DD50D23445CB95666E6011CCD970A5D2E2B9CE8D3";
+    internal const string ReleaseLabel="1.0 RC2";
+    internal const bool ExpandedRelease=true;
+#else
     internal const string Runtime="9555EEE6989648DCFEA5CB8AD747EFB471AA5E9324DF830AB1A55DC80EE57612";
+    internal const string ReleaseLabel="1.0 RC1";
+    internal const bool ExpandedRelease=false;
+#endif
 
     // Windows otherwise serves repeated reads from the same cached snapshot.
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
@@ -73,7 +85,8 @@ internal static class SetupFirmware
     internal static void Validate(byte[] bytes,bool runtime)
     {
         int blocks=bytes.Length/512;
-        PakFiles.Require(blocks>0 && bytes.Length%512==0 && blocks<=0x40000/256,"Invalid UF2 size.");
+        int limit=runtime && ExpandedRelease?0x10000:0x40000;
+        PakFiles.Require(blocks>0 && bytes.Length%512==0 && blocks<=limit/256,"Invalid UF2 size.");
         for(int i=0;i<blocks;i++) {
             Func<int,uint> word=n=>BitConverter.ToUInt32(bytes,i*512+n);
             PakFiles.Require(word(0)==0x0a324655 && word(4)==0x9e5d5157 && word(508)==0x0ab16f30 &&

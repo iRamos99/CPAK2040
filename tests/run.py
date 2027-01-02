@@ -96,7 +96,7 @@ if len(sys.argv) > 1:
         limit = 0x10040000
     if "phase6-bank-persist" in elf.name:
         limit = 0x1001e000
-    expanded_console = "phase6-console-layout" in elf.name
+    expanded_console = "phase6-console-layout" in elf.name or elf.stem == "CPAK2040-Expanded-1.0.0-rc2"
     if expanded_console:
         limit = 0x10010000
         binary = out / ("console_layout.exe" if os.name=="nt" else "console_layout")

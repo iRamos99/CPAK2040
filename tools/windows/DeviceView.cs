@@ -262,12 +262,13 @@ internal sealed partial class MaintenanceWindow
         var info=DialogUI.Columns(1,1);
         info.Margin=new Thickness(16,16,16,12);
         var physical=Identity("PHYSICAL PICO","Active   "+card.ActiveName,alias.Text,
-            card.Board+"    /    "+(card.LayoutWrites?"Phase 6 USB layout":card.Unified?"4.6 unified":"Legacy maintenance"),paired && !recoveryNeeded);
+            card.Board+"    /    "+(card.LayoutWrites?"Layout-capable unified USB":card.Unified?"4.6 unified":"Legacy maintenance"),paired && !recoveryNeeded);
         physical.Margin=new Thickness(0,0,7,0);
         DialogUI.Cell(info,0,physical);
         var local=Identity("LOCAL PROJECT",other?"Different Pico":paired?"Paired":saved==null?"":"Unpaired",
             saved==null?"No project open":saved.Project.Name,
-            saved==null?"Open a project or back up this Pico.":"Saved revision   "+System.Text.Encoding.ASCII.GetString(saved.Project.Head,0,8)+"    /    45 packs",false);
+            saved==null?"Open a project or back up this Pico.":"Saved revision   "+System.Text.Encoding.ASCII.GetString(saved.Project.Head,0,8)+
+                "    /    "+saved.Files.Count(f=>!f.Inactive)+" packs",false);
         local.Margin=new Thickness(7,0,0,0);
         DialogUI.Cell(info,1,local);
         DialogUI.AddTo(view,info);
